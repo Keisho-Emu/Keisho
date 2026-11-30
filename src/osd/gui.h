@@ -228,6 +228,10 @@ public:
         m_caps_blended        = blended_translucency;
     }
 
+    /// No GPU presents: the software renderer draws and an SDL_Renderer shows it
+    /// (a PS5). The GPU-only options are shown disabled, with the reason.
+    void set_software_only(bool software_only) { m_software_only = software_only; }
+
     /// How many custom textures the running game has loaded, for the settings.
     void set_custom_texture_count(usize count) { m_custom_texture_count = count; }
 
@@ -392,6 +396,7 @@ private:
 
     /// GPU capabilities for gating the enhancement options (set each frame).
     bool  m_caps_anisotropy     = false;
+    bool  m_software_only       = false;
     float m_caps_max_anisotropy = 1.0F;
     bool  m_caps_blended        = false;
 

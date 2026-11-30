@@ -147,6 +147,23 @@ if(SM2_BUILD_OPENGL_DESKTOP OR SM2_BUILD_OPENGL_ES)
 endif()
 
 # ---------------------------------------------------------------------------
+# sm2_render_sdl: SDL_Renderer presenter (opt-in: SM2_BUILD_SDL_RENDERER)
+# ---------------------------------------------------------------------------
+
+if(SM2_BUILD_SDL_RENDERER)
+    add_library(sm2_render_sdl STATIC render/sdl/sdl_backend.cpp)
+    target_link_libraries(sm2_render_sdl
+        PUBLIC
+            sm2_core
+        PRIVATE
+            sm2_warnings
+            sm2_render
+            sm2_imgui_sdlr
+            SDL3::SDL3
+    )
+endif()
+
+# ---------------------------------------------------------------------------
 # sm2_cpu — CPU cores ported from MAME
 # ---------------------------------------------------------------------------
 # Held to the relaxed warning profile: these files stay textually close to
@@ -557,11 +574,15 @@ endif()
 if(SM2_BUILD_OPENGL_DESKTOP OR SM2_BUILD_OPENGL_ES)
     target_link_libraries(${SM2_APP_TARGET} PRIVATE sm2_render_gl)
 endif()
+if(SM2_BUILD_SDL_RENDERER)
+    target_link_libraries(${SM2_APP_TARGET} PRIVATE sm2_render_sdl)
+endif()
 
 target_compile_definitions(${SM2_APP_TARGET} PRIVATE
     $<$<BOOL:${SM2_BUILD_VULKAN}>:SM2_HAVE_VULKAN=1>
     $<$<BOOL:${SM2_BUILD_OPENGL_DESKTOP}>:SM2_HAVE_OPENGL_DESKTOP=1>
     $<$<BOOL:${SM2_BUILD_OPENGL_ES}>:SM2_HAVE_OPENGL_ES=1>
+    $<$<BOOL:${SM2_BUILD_SDL_RENDERER}>:SM2_HAVE_SDL_RENDERER=1>
 )
 
 # Keep games.xml beside the binary so a freshly built tree runs as is. The

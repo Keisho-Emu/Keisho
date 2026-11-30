@@ -57,7 +57,7 @@ bool Window::create(const WindowConfig& config)
             return false;
         }
         flags |= SDL_WINDOW_VULKAN;
-    } else {
+    } else if (config.graphics_api == GraphicsApi::OpenGl) {
         // As above: report a missing GL library here.
         if (!SDL_GL_LoadLibrary(nullptr)) {
             SM2_ERROR("SDL_GL_LoadLibrary failed: %s", SDL_GetError());
@@ -123,7 +123,7 @@ void Window::destroy()
     if (m_owns_sdl) {
         if (m_graphics_api == GraphicsApi::Vulkan) {
             SDL_Vulkan_UnloadLibrary();
-        } else {
+        } else if (m_graphics_api == GraphicsApi::OpenGl) {
             SDL_GL_UnloadLibrary();
         }
         SDL_QuitSubSystem(SDL_INIT_VIDEO);

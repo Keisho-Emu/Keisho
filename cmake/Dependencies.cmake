@@ -141,10 +141,23 @@ else()
     set(SDL_EXAMPLES      OFF CACHE BOOL "" FORCE)
     set(SDL_INSTALL       OFF CACHE BOOL "" FORCE)
     set(SDL_VULKAN        ON  CACHE BOOL "" FORCE)
-    set(SDL_RENDER        OFF CACHE BOOL "" FORCE)
+    # The SDL_Renderer presenter (render/sdl) needs SDL's render subsystem.
+    if(SM2_BUILD_SDL_RENDERER)
+        set(SDL_RENDER    ON  CACHE BOOL "" FORCE)
+    else()
+        set(SDL_RENDER    OFF CACHE BOOL "" FORCE)
+    endif()
     set(SDL_CAMERA        OFF CACHE BOOL "" FORCE)
 
-    add_subdirectory("${SM2_3RDPARTY}/SDL" EXCLUDE_FROM_ALL SYSTEM)
+    if(PS5)
+        include("${CMAKE_SOURCE_DIR}/ps5/sdl3/SDL3PS5.cmake")
+        sm2_prepare_sdl3_ps5()
+        set(SM2_SDL3_ORIGIN "vendored + PS5 drivers (ps5/sdl3)")
+        add_subdirectory("${SM2_SDL3_PS5_DIR}" "${CMAKE_BINARY_DIR}/3rdparty/SDL3-ps5"
+                         EXCLUDE_FROM_ALL SYSTEM)
+    else()
+        add_subdirectory("${SM2_3RDPARTY}/SDL" EXCLUDE_FROM_ALL SYSTEM)
+    endif()
 endif()
 
 # ---------------------------------------------------------------------------
@@ -347,6 +360,12 @@ if(imgui_FOUND)
         add_library(sm2_imgui_gles INTERFACE)
         target_link_libraries(sm2_imgui_gles INTERFACE imgui::imgui SDL3::SDL3)
     endif()
+    if(SM2_BUILD_SDL_RENDERER)
+        # Compiled from the vendored copy: a system ImGui need not carry it.
+        add_library(sm2_imgui_sdlr STATIC
+            "${SM2_3RDPARTY}/imgui/backends/imgui_impl_sdlrenderer3.cpp")
+        target_link_libraries(sm2_imgui_sdlr PUBLIC imgui::imgui SDL3::SDL3)
+    endif()
 else()
     set(SM2_IMGUI_DIR "${SM2_3RDPARTY}/imgui")
 
@@ -417,6 +436,15 @@ else()
         target_link_libraries(sm2_imgui_gl PUBLIC SDL3::SDL3)
         if(NOT MSVC)
             target_compile_options(sm2_imgui_gl PRIVATE -w)
+        endif()
+    endif()
+
+    # sm2_imgui_sdlr: ImGui's SDL_Renderer backend, over sm2_imgui.
+    if(SM2_BUILD_SDL_RENDERER)
+        add_library(sm2_imgui_sdlr STATIC "${SM2_IMGUI_DIR}/backends/imgui_impl_sdlrenderer3.cpp")
+        target_link_libraries(sm2_imgui_sdlr PUBLIC sm2_imgui)
+        if(NOT MSVC)
+            target_compile_options(sm2_imgui_sdlr PRIVATE -w)
         endif()
     endif()
 

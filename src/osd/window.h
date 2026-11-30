@@ -34,6 +34,9 @@ inline constexpr u32 kModel2Height = 384;
 enum class GraphicsApi {
     Vulkan,
     OpenGl,
+    /// Neither: an SDL_Renderer presents (render/sdl), for targets with no GPU
+    /// API at all, such as a jailbroken PS5.
+    SdlRenderer,
 };
 
 struct WindowConfig {

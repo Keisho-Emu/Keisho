@@ -1040,7 +1040,10 @@ void Gui::page_display(ui::Kit& kit, Config& config, const std::vector<std::stri
         int scale = std::clamp(static_cast<int>(config.render_scale), 1, 8) - 1;
         kit.tip(tr("Internal 3D rendering resolution, times the native 496x384. Higher is crisper 3D; "
                    "the 2D stays sharp either way. GPU renderers only."));
-        if (kit.choice(tr("3D render scale"), tr("1x is the arcade's own. 8x suits a 4K display."), kScales, scale)) {
+        if (kit.choice(tr("3D render scale"),
+                       m_software_only ? tr("GPU renderers only; the software renderer draws at 1x.")
+                                       : tr("1x is the arcade's own. 8x suits a 4K display."),
+                       kScales, scale, {.disabled = m_software_only})) {
             config.render_scale = static_cast<u32>(scale + 1);
         }
     }
@@ -1085,8 +1088,10 @@ void Gui::page_display(ui::Kit& kit, Config& config, const std::vector<std::stri
     kit.begin_group(tr("CRT filter"));
     kit.tip(tr("A cosmetic arcade-monitor look over the finished frame: scanlines, a shadow mask, glow "
                "and optional curvature. Purely visual."));
-    kit.toggle(tr("CRT filter"), tr("Scanlines, mask, glow and curvature."), config.crt_enabled);
-    if (config.crt_enabled) {
+    kit.toggle(tr("CRT filter"),
+               m_software_only ? tr("GPU renderers only.") : tr("Scanlines, mask, glow and curvature."),
+               config.crt_enabled, {.disabled = m_software_only});
+    if (config.crt_enabled && !m_software_only) {
         const auto pct = [&](const char* name, u32& value) {
             int  v = static_cast<int>(value);
             char shown[16];
@@ -1138,7 +1143,8 @@ void Gui::page_display(ui::Kit& kit, Config& config, const std::vector<std::stri
         int up = std::clamp(static_cast<int>(config.upscale_2d), 0, 2);
         kit.tip(tr("Edge-smooth the 2D layers (HUD, text, menus). xBR and ScaleFX round diagonals; "
                    "Faithful keeps crisp pixels."));
-        if (kit.choice(tr("2D upscale"), nullptr, tr_all(kUp), up)) {
+        if (kit.choice(tr("2D upscale"), m_software_only ? tr("GPU renderers only.") : nullptr, tr_all(kUp), up,
+                       {.disabled = m_software_only})) {
             config.upscale_2d = static_cast<Upscale2D>(up);
         }
     }

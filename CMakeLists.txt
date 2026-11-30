@@ -93,6 +93,9 @@ else()
     set(SM2_DEFAULT_GL_ES      OFF)
 endif()
 option(SM2_BUILD_VULKAN         "Build the Vulkan backend"                 OFF)
+# Present through an SDL_Renderer with the software renderer, for targets with
+# no GPU API (a jailbroken PS5). Off elsewhere: the GPU backends present better.
+option(SM2_BUILD_SDL_RENDERER   "Build the SDL_Renderer presenter (no GPU)" OFF)
 option(SM2_BUILD_OPENGL_DESKTOP "Build the OpenGL 4.3 core desktop backend" ${SM2_DEFAULT_GL_DESKTOP})
 option(SM2_BUILD_OPENGL_ES      "Build the OpenGL ES 3.1 backend (ARM)"    ${SM2_DEFAULT_GL_ES})
 

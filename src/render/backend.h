@@ -418,4 +418,9 @@ public:
 /// but only defined when a GL option is on; main.cpp guards the call.
 [[nodiscard]] std::unique_ptr<Backend> create_opengl_backend();
 
+/// Construct the SDL_Renderer presenter, uninitialised: no GPU API, so it only
+/// shows what the software renderer drew. Defined when SM2_BUILD_SDL_RENDERER
+/// is on.
+[[nodiscard]] std::unique_ptr<Backend> create_sdl_backend();
+
 }  // namespace sm2::render

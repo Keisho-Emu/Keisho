@@ -1941,6 +1941,17 @@ int main(int argc, char** argv)
 #endif
         window_config.fullscreen_resolution = options.config.fullscreen_resolution;
 
+        // A build with no GPU API (a jailbroken PS5) presents through an
+        // SDL_Renderer and always draws with the software renderer.
+#if defined(SM2_HAVE_SDL_RENDERER) && !defined(SM2_HAVE_VULKAN) \
+    && !defined(SM2_HAVE_OPENGL_DESKTOP) && !defined(SM2_HAVE_OPENGL_ES)
+        constexpr bool kSdlRendererOnly = true;
+        options.graphics_backend           = GraphicsBackendChoice::Software;
+        options.start_in_software_renderer = true;
+#else
+        constexpr bool kSdlRendererOnly = false;
+#endif
+
         // Which GPU backend presents. `software` only replaces the drawing,
         // so it presents through OpenGL where built, else Vulkan.
         bool present_with_opengl = options.graphics_backend != GraphicsBackendChoice::Vulkan;
@@ -1979,8 +1990,9 @@ int main(int argc, char** argv)
         osd::Window                      window;
         std::unique_ptr<render::Backend> backend;
         const auto open_backend = [&](bool opengl) {
-            window_config.graphics_api = opengl ? osd::GraphicsApi::OpenGl
-                                                : osd::GraphicsApi::Vulkan;
+            window_config.graphics_api = kSdlRendererOnly ? osd::GraphicsApi::SdlRenderer
+                                         : opengl         ? osd::GraphicsApi::OpenGl
+                                                          : osd::GraphicsApi::Vulkan;
 #if defined(SM2_HAVE_OPENGL_ES)
             // GLES on X11 needs EGL, not GLX; force it before the GL library loads.
             if (opengl) {
@@ -1991,7 +2003,11 @@ int main(int argc, char** argv)
                 window.destroy();
                 return false;
             }
-            if (opengl) {
+            if (kSdlRendererOnly) {
+#if defined(SM2_HAVE_SDL_RENDERER)
+                backend = render::create_sdl_backend();
+#endif
+            } else if (opengl) {
 #if defined(SM2_HAVE_OPENGL_DESKTOP) || defined(SM2_HAVE_OPENGL_ES)
                 backend = render::create_opengl_backend();
 #endif
@@ -2034,7 +2050,9 @@ int main(int argc, char** argv)
         }
 
         // Name of the constructed GPU backend, for the title bar and overlay label.
-        const char* gpu_backend_name = present_with_opengl ? "OpenGL" : "Vulkan";
+        const char* gpu_backend_name = kSdlRendererOnly      ? "SDL"
+                                     : present_with_opengl ? "OpenGL"
+                                                           : "Vulkan";
 
         // The settings overlay. Owns only ImGui's context and its SDL3 platform
         // backend; the render backend draws what it builds.
@@ -2042,6 +2060,7 @@ int main(int argc, char** argv)
         gui.set_config_path(config_path);
         gui.set_save_filter(to_save);
         gui.set_texture_backend(backend.get());
+        gui.set_software_only(kSdlRendererOnly);
         // Order matches kDefaultGraphicsBackend.
         {
             std::vector<std::string> renderers;
