@@ -159,6 +159,10 @@ cp "$source_dir/data/games.xml" "$title_dir/games.xml"
 rm -rf "$title_dir/lang" && mkdir -p "$title_dir/lang"
 cp "$source_dir"/data/lang/*.po "$title_dir/lang/" 2>/dev/null || true
 cp "$source_dir"/data/lang/*.ttf "$source_dir"/data/lang/OFL.txt "$title_dir/lang/" 2>/dev/null || true
+# The system wheel's backdrops and badges (data/systems/model1.jpg, model1_logo.png ...),
+# when there are any.
+rm -rf "$title_dir/systems" && mkdir -p "$title_dir/systems"
+cp "$source_dir"/data/systems/*.jpg "$source_dir"/data/systems/*.png "$title_dir/systems/" 2>/dev/null || true
 # The ELF CMake expects at <output>, for its own bookkeeping.
 cp "$work/llvm-pie.elf" "$out"
 echo "==> $(basename "$title_dir"): eboot.bin $(stat -c %s "$title_dir/eboot.bin") bytes in $title_dir" >&2

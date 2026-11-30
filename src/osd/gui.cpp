@@ -21,6 +21,7 @@
 #  include "osd/android_platform.h"
 #endif
 #include "osd/i18n.h"
+#include "osd/pad_hints.h"
 #include "osd/input.h"
 #include "osd/scraper.h"
 #include "osd/touch_gamepad.h"
@@ -702,8 +703,8 @@ void Gui::draw_menu(Config& config, const std::vector<std::string>& gpu_names, I
     const ImVec2 size(work_size.x - margin * 2.0f, std::max(kit.px(180.0f), work_size.y - margin * 2.0f));
 #else
     const float  margin = kit.px(14.0f);
-    const ImVec2 size(std::min(work_size.x - margin * 2.0f, kit.px(1000.0f)),
-                      std::max(kit.px(200.0f), work_size.y - margin * 2.0f));
+    const ImVec2 size(std::min(work_size.x - margin * 2.0f, kit.px(1240.0f)),
+                      std::max(kit.px(200.0f), std::min(work_size.y - margin * 2.0f, kit.px(820.0f))));
 #endif
     const ImVec2 a(std::floor(work_pos.x + (work_size.x - size.x) * 0.5f),
                    std::floor(work_pos.y + (work_size.y - size.y) * 0.5f));
@@ -735,6 +736,29 @@ void Gui::draw_menu(Config& config, const std::vector<std::string>& gpu_names, I
         const bool free  = known && m_nav.free_rows[static_cast<size_t>(row)];
         m_nav.target_row  = m_nav.target_next;
         m_nav.target_next = -1;
+#if !defined(__ANDROID__)
+        // Row 0 is the column of categories: there Up and Down change the
+        // category, and Right enters the page.
+        if (known && row == 0 && !m_popup_open) {
+            for (const ImGuiKey key : {ImGuiKey_UpArrow, ImGuiKey_DownArrow, ImGuiKey_GamepadDpadUp,
+                                       ImGuiKey_GamepadDpadDown, ImGuiKey_RightArrow, ImGuiKey_GamepadDpadRight}) {
+                ImGui::SetKeyOwner(key, window_id);
+            }
+            const auto pressed = [&](ImGuiKey k1, ImGuiKey k2) {
+                return ImGui::IsKeyPressed(k1, ImGuiInputFlags_Repeat, window_id)
+                    || ImGui::IsKeyPressed(k2, ImGuiInputFlags_Repeat, window_id);
+            };
+            const int before = m_page;
+            if (pressed(ImGuiKey_DownArrow, ImGuiKey_GamepadDpadDown)) m_page = std::min(m_page + 1, kPageCount - 1);
+            if (pressed(ImGuiKey_UpArrow, ImGuiKey_GamepadDpadUp)) m_page = std::max(m_page - 1, 0);
+            if (m_page != before) {
+                m_nav.target_row = 0;
+            } else if (pressed(ImGuiKey_RightArrow, ImGuiKey_GamepadDpadRight) && rows > 1) {
+                // Next frame, so the same press does not also change the row.
+                m_nav.target_next = 1;
+            }
+        } else
+#endif
         if (rows > 0 && !free && !m_popup_open) {
             for (const ImGuiKey key : {ImGuiKey_UpArrow, ImGuiKey_DownArrow, ImGuiKey_GamepadDpadUp,
                                        ImGuiKey_GamepadDpadDown}) {
@@ -764,10 +788,12 @@ void Gui::draw_menu(Config& config, const std::vector<std::string>& gpu_names, I
     ImGui::SetKeyOwner(ImGuiKey_PageDown, window_id);
     int page_step = 0;
     if (ImGui::IsKeyPressed(ImGuiKey_GamepadL1, ImGuiInputFlags_None, ImGuiKeyOwner_Any)
+        || ImGui::IsKeyPressed(ImGuiKey_GamepadL2, ImGuiInputFlags_None, ImGuiKeyOwner_Any)
         || ImGui::IsKeyPressed(ImGuiKey_PageUp, ImGuiInputFlags_None, window_id)) {
         page_step = -1;
     }
     if (ImGui::IsKeyPressed(ImGuiKey_GamepadR1, ImGuiInputFlags_None, ImGuiKeyOwner_Any)
+        || ImGui::IsKeyPressed(ImGuiKey_GamepadR2, ImGuiInputFlags_None, ImGuiKeyOwner_Any)
         || ImGui::IsKeyPressed(ImGuiKey_PageDown, ImGuiInputFlags_None, window_id)) {
         page_step = 1;
     }
@@ -820,7 +846,8 @@ void Gui::draw_menu(Config& config, const std::vector<std::string>& gpu_names, I
     draw_mobile_bottombar(p, kit, config, ImVec2(a.x + pad, foot_top), size.x - pad * 2.0f, false, nullptr);
     ImGui::PopClipRect();
 #else
-    // -- tabs ----------------------------------------------------------------
+    // -- Control Room: categories at the left, the page on a panel ----------
+    // (after the settings design of BlackBearReloaded's ps5-homebrew-ui)
     const std::array<ui::Kit::Tab, kPageCount> tabs = {{
         {tr("Display"), ui::Kit::Icon::Display},
         {tr("Audio"), ui::Kit::Icon::Audio},
@@ -832,52 +859,129 @@ void Gui::draw_menu(Config& config, const std::vector<std::string>& gpu_names, I
         {tr("System"), ui::Kit::Icon::Gear},
         {tr("About"), ui::Kit::Icon::Info},
     }};
-    const float pad = kit.px(14.0f);
-    // The strip's child starts a little above the tabs, so the focus ring,
-    // which is drawn just outside a tab, is not clipped at its top.
-    const float ring_room = kit.px(4.0f);
-    ImGui::SetCursorScreenPos(ImVec2(a.x + pad, a.y + kit.px(10.0f) - ring_room));
+    kit.set_cards(true);
+    ImFont*     font     = ImGui::GetFont();
+    const float fs       = ImGui::GetFontSize();
+    const bool  pad_seen = (ImGui::GetIO().BackendFlags & ImGuiBackendFlags_HasGamepad) != 0;
     ImGui::PushClipRect(a, b, true);
+
+    // A faint grid of dots over the backdrop, brighter towards the top left.
     {
-        // Compact tabs (icons alone, bar the current) when the labels would
-        // not all fit.
-        float labelled = 0.0f;
-        for (const ui::Kit::Tab& tab : tabs) {
-            labelled += ImGui::CalcTextSize(tab.label).x + kit.px(14.0f) * 2.0f + kit.px(14.0f) + kit.px(6.0f);
+        const float step = kit.px(22.0f);
+        const ImU32 dot  = ui::with_alpha(p.text, 0.07f);
+        for (float y = a.y + step * 0.5f; y < b.y; y += step) {
+            for (float x = a.x + step * 0.5f; x < b.x; x += step) {
+                list->AddCircleFilled(ImVec2(x, y), kit.px(0.9f), dot, 6);
+            }
         }
-        const bool compact = labelled > size.x - pad * 2.0f;
-        ImGui::BeginChild("tabs", ImVec2(size.x - pad * 2.0f, kit.px(34.0f) + ring_room), ImGuiChildFlags_NavFlattened,
-                          ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar);
-        ImGui::SetCursorPosY(ImGui::GetCursorPosY() + ring_room);
-        int page = m_page;
-        if (kit.tabs(tabs, page, compact)) {
-            m_page            = page;
-            m_nav.focused_row = -1;
+        list->AddRectFilledMultiColor(a, ImVec2(b.x, a.y + size.y * 0.45f), ui::with_alpha(p.accent, 0.06f),
+                                      ui::with_alpha(p.accent, 0.0f), ui::with_alpha(p.accent, 0.0f),
+                                      ui::with_alpha(p.accent, 0.0f));
+    }
+
+    const float side_w   = std::clamp(size.x * 0.27f, kit.px(190.0f), kit.px(290.0f));
+    const float pad      = kit.px(24.0f);
+    const float foot_h   = kit.px(46.0f);
+    const float foot_top = b.y - foot_h;
+
+    // -- the left column -----------------------------------------------------
+    {
+        const float x  = a.x + pad;
+        float       y  = a.y + kit.px(28.0f);
+        // "CONTROL ROOM" in spaced capitals, then the big title.
+        {
+            const char* cap = "CONTROL ROOM";
+            const float cs  = kit.small();
+            float       cx  = x;
+            for (const char* c = cap; *c != '\0'; ++c) {
+                const char ch[2] = {*c, '\0'};
+                list->AddText(font, cs, ImVec2(cx, y), p.accent, ch);
+                cx += font->CalcTextSizeA(cs, FLT_MAX, 0.0f, ch).x + cs * 0.22f;
+            }
+            y += cs + kit.px(6.0f);
+            list->AddText(font, fs * 2.1f, ImVec2(x, y), p.text, tr("Settings"));
+            y += fs * 2.1f + kit.px(22.0f);
+        }
+
+        // The categories, one navigation row: the current one takes focus,
+        // Up and Down change it (see the top of draw_menu), Right or Cross
+        // enters the page.
+        const float item_h = kit.px(40.0f);
+        const float item_w = side_w - pad - kit.px(14.0f);
+        ImGui::SetCursorScreenPos(ImVec2(x, y));
+        ImGui::BeginChild("categories", ImVec2(item_w, std::max(item_h, foot_top - kit.px(60.0f) - y)),
+                          ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar);
+        kit.nav_row(false);
+        ImDrawList* side_list = ImGui::GetWindowDrawList();
+        for (int i = 0; i < kPageCount; ++i) {
+            const bool   on = i == m_page;
+            const ImVec2 ia(x, y + static_cast<float>(i) * (item_h + kit.px(4.0f)));
+            const ImVec2 ib(ia.x + item_w, ia.y + item_h);
+            ImGui::SetCursorScreenPos(ia);
+            ImGui::PushID(i);
+            const bool clicked = ImGui::InvisibleButton("cat", ImVec2(item_w, item_h), ImGuiButtonFlags_EnableNav);
+            ImGui::PopID();
+            if (on) kit.focus_if_asked();
+            kit.nav_item();
+            const bool hovered = ImGui::IsItemHovered();
+            const bool focused = ImGui::IsItemFocused() && GImGui->NavCursorVisible;
+            if (clicked) {
+                if (on) {
+                    m_nav.target_next = 1;  // Cross on the current category: into the page
+                } else {
+                    m_page            = i;
+                    m_nav.focused_row = -1;
+                }
+            }
+            const float round = kit.px(10.0f);
+            if (on) {
+                side_list->AddRectFilled(ia, ib, ui::with_alpha(p.panel, 0.92f), round);
+                side_list->AddRect(ia, ib, ui::with_alpha(p.accent, focused ? 0.95f : 0.45f), round, 0,
+                                   std::max(kit.stroke(), kit.px(focused ? 2.0f : 1.0f)));
+                side_list->AddRectFilled(ImVec2(ia.x + kit.px(8.0f), ia.y + item_h * 0.28f),
+                                         ImVec2(ia.x + kit.px(11.0f), ib.y - item_h * 0.28f), p.accent,
+                                         kit.px(1.5f));
+            } else if (hovered || focused) {
+                side_list->AddRectFilled(ia, ib, p.hover, round);
+            }
+            const float  side = kit.px(15.0f);
+            const ImVec2 ic(ia.x + kit.px(30.0f), (ia.y + ib.y) * 0.5f);
+            kit.icon(side_list, tabs[static_cast<size_t>(i)].icon, ic, side, on ? p.accent : p.muted,
+                     std::max(kit.stroke(), kit.px(1.3f)));
+            side_list->AddText(ImVec2(ia.x + kit.px(50.0f), ia.y + (item_h - fs) * 0.5f), on ? p.text : p.muted,
+                               tabs[static_cast<size_t>(i)].label);
         }
         ImGui::EndChild();
-    }
-    // A line under the tabs that fades at its ends.
-    {
-        const float y  = a.y + kit.px(10.0f) + kit.px(34.0f) + kit.px(4.0f);
-        const float x0 = a.x + pad, x1 = b.x - pad;
-        const float fade = (x1 - x0) * 0.12f;
-        list->AddRectFilledMultiColor(ImVec2(x0, y), ImVec2(x0 + fade, y + kit.stroke()),
-                                      ui::with_alpha(p.accent, 0.0f), p.accent, p.accent, ui::with_alpha(p.accent, 0.0f));
-        list->AddRectFilled(ImVec2(x0 + fade, y), ImVec2(x1 - fade, y + kit.stroke()), p.accent);
-        list->AddRectFilledMultiColor(ImVec2(x1 - fade, y), ImVec2(x1, y + kit.stroke()),
-                                      p.accent, ui::with_alpha(p.accent, 0.0f), ui::with_alpha(p.accent, 0.0f), p.accent);
+
+        // The note at the foot of the column, or "Saved" after a save.
+        const char* note  = tr("Changes apply at once and are saved for you.");
+        const float nw    = side_w - pad - kit.px(10.0f);
+        const float nh    = font->CalcTextSizeA(kit.small(), FLT_MAX, nw, note).y;
+        const ImVec2 at(x, foot_top - nh - kit.px(4.0f));
+        if (m_saved_flash > 0.0f) {
+            const float alpha = std::min(1.0f, m_saved_flash / 0.5f);
+            list->AddText(font, kit.small(), at, ui::with_alpha(p.good, alpha), tr("Saved"));
+        } else {
+            list->AddText(font, kit.small(), at, p.faint, note, nullptr, nw);
+        }
     }
 
-    // -- foot: the help of the focused row, the keys -------------------------
-    const float foot_h   = kit.px(36.0f);
-    const float foot_top = b.y - foot_h;
-    const float page_top = a.y + kit.px(10.0f) + kit.px(34.0f) + kit.px(10.0f);
+    // -- the panel with the page ---------------------------------------------
+    const ImVec2 pa(a.x + side_w, a.y + kit.px(22.0f));
+    const ImVec2 pb(b.x - kit.px(22.0f), foot_top - kit.px(4.0f));
+    list->AddRectFilled(pa, pb, ui::mix(p.backdrop, p.panel, 0.55f), kit.px(18.0f));
+    list->AddRect(pa, pb, ui::with_alpha(p.edge, 0.7f), kit.px(18.0f), 0, kit.stroke());
+    const float ppad   = kit.px(26.0f);
+    const float help_h = kit.px(34.0f);
+    list->AddText(font, fs * 1.55f, ImVec2(pa.x + ppad, pa.y + kit.px(20.0f)), p.text,
+                  tabs[static_cast<size_t>(m_page)].label);
+    const float page_top = pa.y + kit.px(20.0f) + fs * 1.55f + kit.px(8.0f);
+    const float page_bot = pb.y - help_h;
 
-    // -- the page ------------------------------------------------------------
-    ImGui::SetCursorScreenPos(ImVec2(a.x + pad, page_top));
+    ImGui::SetCursorScreenPos(ImVec2(pa.x + ppad - kit.px(4.0f), page_top));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(kit.px(4.0f), 0.0f));
     ImGui::PushID(m_page);
-    ImGui::BeginChild("page", ImVec2(size.x - pad * 2.0f, foot_top - kit.px(6.0f) - page_top),
+    ImGui::BeginChild("page", ImVec2(pb.x - pa.x - ppad * 2.0f + kit.px(8.0f), page_bot - page_top),
                       ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoBackground);
     ImGui::PopStyleVar();
     if (m_page != kPageAudio) m_device_channels = -1;  // ask the device again on the next visit
@@ -896,49 +1000,11 @@ void Gui::draw_menu(Config& config, const std::vector<std::string>& gpu_names, I
     ImGui::EndChild();
     ImGui::PopID();
 
-    // -- foot ----------------------------------------------------------------
-    list->AddLine(ImVec2(a.x, foot_top), ImVec2(b.x, foot_top), p.line, kit.stroke());
+    // The help line at the panel's foot: an "i" and the focused row's tip,
+    // else the game and its speed.
     {
-        const bool   show_games = m_picker_can_return && !m_current_game.empty();
-        const char*  close_lbl  = m_current_game.empty() ? tr("Close") : tr("Resume");
-        const char*  games_lbl  = tr("Games");
-        const ImVec2 close_sz   = kit.button_size(close_lbl);
-        const ImVec2 games_sz   = show_games ? kit.button_size(games_lbl) : ImVec2(0.0f, 0.0f);
-        const float  btn_gap    = kit.px(8.0f);
-        const ImVec2 close_at(b.x - pad - close_sz.x, foot_top + (foot_h - close_sz.y) * 0.5f);
-        const ImVec2 games_at(close_at.x - btn_gap - games_sz.x, foot_top + (foot_h - games_sz.y) * 0.5f);
-        if (kit.button_at(close_lbl, close_at, ui::Kit::Tone::Primary)) {
-            m_visible = false;
-        }
-        if (show_games && kit.button_at(games_lbl, games_at, ui::Kit::Tone::Plain)) {
-            m_pending_return_to_picker = true;
-            m_visible                  = false;
-        }
-        const float buttons_left = show_games ? games_at.x : close_at.x;
-
-        std::string keys;
-#if !defined(__ANDROID__)
-        keys = trf("%s: back", tr("Esc"));
-        if (ImGui::GetIO().BackendFlags & ImGuiBackendFlags_HasGamepad) {
-            keys += "   ";
-            keys += tr("LB/RB: pages");
-        }
-#endif
-        if (m_saved_flash > 0.0f) {
-            keys = keys.empty() ? std::string(tr("Saved")) : std::string(tr("Saved")) + "   " + keys;
-        }
-        const float keys_w  = keys.empty() ? 0.0f : ImGui::CalcTextSize(keys.c_str()).x;
-        const float keys_x  = buttons_left - kit.px(12.0f) - keys_w;
-        const float ty      = foot_top + (foot_h - ImGui::GetFontSize()) * 0.5f;
-        if (m_saved_flash > 0.0f) {
-            const float alpha = std::min(1.0f, m_saved_flash / 0.5f);
-            list->AddText(ImVec2(keys_x, ty), ui::with_alpha(p.good, alpha), tr("Saved"));
-            const float saved_w = ImGui::CalcTextSize(tr("Saved")).x;
-            list->AddText(ImVec2(keys_x + saved_w, ty), p.faint, keys.c_str() + std::strlen(tr("Saved")));
-        } else if (!keys.empty()) {
-            list->AddText(ImVec2(keys_x, ty), p.faint, keys.c_str());
-        }
-        // The help at the left: the row's tip, else the game and its speed.
+        const float y0 = page_bot;
+        list->AddLine(ImVec2(pa.x + ppad, y0), ImVec2(pb.x - ppad, y0), p.line, kit.stroke());
         std::string help = kit.focused_tip();
         if (help.empty()) {
             if (!m_current_game.empty()) {
@@ -947,12 +1013,50 @@ void Gui::draw_menu(Config& config, const std::vector<std::string>& gpu_names, I
                 help = tr("Changes are saved as you make them.");
             }
         }
-        const float right_edge = keys.empty() ? buttons_left : keys_x;
-        const float help_w     = std::max(0.0f, right_edge - (a.x + pad) - kit.px(12.0f));
-        ImFont*     font   = ImGui::GetFont();
-        const float help_h = font->CalcTextSizeA(kit.small(), FLT_MAX, help_w, help.c_str()).y;
-        list->AddText(font, kit.small(), ImVec2(a.x + pad, foot_top + (foot_h - help_h) * 0.5f), p.muted,
-                      help.c_str(), nullptr, help_w);
+        const float  r = kit.px(8.0f);
+        const ImVec2 ic(pa.x + ppad + r, (y0 + pb.y) * 0.5f);
+        list->AddCircle(ic, r, p.accent, 0, std::max(kit.stroke(), kit.px(1.3f)));
+        list->AddText(font, r * 1.5f, ImVec2(ic.x - font->CalcTextSizeA(r * 1.5f, FLT_MAX, 0.0f, "i").x * 0.5f,
+                                             ic.y - r * 0.78f),
+                      p.accent, "i");
+        const float hw = pb.x - ppad - (ic.x + r + kit.px(10.0f));
+        const std::string shown = kit.fitted(help, hw);
+        list->AddText(font, kit.small(), ImVec2(ic.x + r + kit.px(10.0f), ic.y - kit.small() * 0.55f), p.muted,
+                      shown.c_str());
+    }
+
+    // -- foot: the buttons for the mouse at the left, the keys at the right --
+    {
+        const bool   show_games = m_picker_can_return && !m_current_game.empty();
+        const char*  close_lbl  = m_current_game.empty() ? tr("Close") : tr("Resume");
+        const char*  games_lbl  = tr("Games");
+        const ImVec2 close_sz   = kit.button_size(close_lbl);
+        const ImVec2 close_at(a.x + pad, foot_top + (foot_h - close_sz.y) * 0.5f);
+        if (kit.button_at(close_lbl, close_at, ui::Kit::Tone::Primary)) {
+            m_visible = false;
+        }
+        if (show_games) {
+            const ImVec2 games_sz = kit.button_size(games_lbl);
+            const ImVec2 games_at(close_at.x + close_sz.x + kit.px(8.0f), foot_top + (foot_h - games_sz.y) * 0.5f);
+            if (kit.button_at(games_lbl, games_at, ui::Kit::Tone::Plain)) {
+                m_pending_return_to_picker = true;
+                m_visible                  = false;
+            }
+        }
+        const float cy = foot_top + foot_h * 0.5f;
+        if (pad_seen) {
+            const float u = kit.px(0.82f);
+            pad::hints_row(list, font, u, b.x - kit.px(26.0f), cy,
+                           {{{pad::Glyph::DPad}, tr("Choose")},
+                            {{pad::Glyph::Cross}, tr("Open")},
+                            {{pad::Glyph::L2, pad::Glyph::R2}, tr("Category")},
+                            {{pad::Glyph::Circle}, tr("Back")}},
+                           p.text);
+        } else {
+            const std::string keys = trf("%s: back", tr("Esc")) + "   " + tr("PgUp/PgDn: category");
+            const float kw = ImGui::CalcTextSize(keys.c_str()).x;
+            list->AddText(ImVec2(b.x - kit.px(26.0f) - kw, cy - fs * 0.5f), p.faint, keys.c_str());
+        }
     }
     ImGui::PopClipRect();
 #endif
@@ -1731,6 +1835,13 @@ void Gui::page_system(ui::Kit& kit, Config& config)
         }
         if (kit.choice(tr("Theme"), tr(themes[static_cast<size_t>(current)].about), names, current)) {
             config.theme = themes[static_cast<size_t>(current)].key;
+        }
+    }
+    {
+        static constexpr std::array<const char*, 2> kLayouts = {N_("Cover wheel"), N_("Grid")};
+        int layout = config.picker_layout == "grid" ? 1 : 0;
+        if (kit.choice(tr("Game list"), tr("A carousel of covers, or every game as a grid."), tr_all(kLayouts), layout)) {
+            config.picker_layout = layout == 1 ? "grid" : "wheel";
         }
     }
     kit.toggle(tr("FPS counter"), tr("In the top-right corner."), config.show_fps);
@@ -5168,9 +5279,10 @@ void Gui::enable_picker(std::vector<PickerEntry> entries, render::Backend* backe
                 continue;
             }
             entry.title           = meta.title;
-            entry.year            = meta.year;
-            entry.manufacturer    = meta.manufacturer;
-            entry.description     = meta.description;
+            // Keep games.xml's year and maker where the scraper has none.
+            if (!meta.year.empty()) entry.year = meta.year;
+            if (!meta.manufacturer.empty()) entry.manufacturer = meta.manufacturer;
+            if (!meta.description.empty()) entry.description = meta.description;
             entry.metadata_loaded = true;
         }
     }
@@ -5178,6 +5290,11 @@ void Gui::enable_picker(std::vector<PickerEntry> entries, render::Backend* backe
 
 bool Gui::picker_escape()
 {
+    // On the cover wheel Escape is the wheel's own: it closes the details
+    // or asks whether to quit (see draw_picker_wheel), never quits at once.
+    if (m_picker_enabled && m_wheel_frame >= ImGui::GetFrameCount() - 1) {
+        return true;
+    }
     if (!m_picker_enabled || (!m_picker_searching && m_picker_search[0] == '\0')) {
         return false;
     }
@@ -5662,9 +5779,10 @@ void Gui::poll_scraper_and_load_metadata()
             const Scraper::Metadata meta =
                 m_picker_scraper->load_metadata(entry.name, entry.title);
             entry.title           = meta.title;
-            entry.year            = meta.year;
-            entry.manufacturer    = meta.manufacturer;
-            entry.description     = meta.description;
+            // Keep games.xml's year and maker where the scraper has none.
+            if (!meta.year.empty()) entry.year = meta.year;
+            if (!meta.manufacturer.empty()) entry.manufacturer = meta.manufacturer;
+            if (!meta.description.empty()) entry.description = meta.description;
             entry.metadata_loaded = true;
             if (entry.local_art_paths.empty() && !meta.image_paths.empty()) {
                 entry.art_state = PickerEntry::Art::Unknown;  // let the grid upload it
@@ -5742,8 +5860,83 @@ void draw_entry_art(ImDrawList* draw_list, const Gui::PickerEntry& entry, render
 
 }  // namespace
 
+void Gui::ensure_picker_art(PickerEntry& entry)
+{
+    if (entry.art_state == PickerEntry::Art::Unknown && m_picker_backend != nullptr) {
+        load_entry_art(entry, m_picker_backend, m_picker_scraper);
+    }
+}
+
+void Gui::ensure_system_art()
+{
+    if (m_system_art_tried || m_picker_backend == nullptr) {
+        return;
+    }
+    m_system_art_tried = true;
+    namespace fs = std::filesystem;
+    // A picture the user put beside the settings wins over the one shipped.
+    std::vector<fs::path> dirs;
+    const std::string config_file = config_path_shown(m_config_path);
+    if (!config_file.empty()) dirs.push_back(fs::path(config_file).parent_path() / "systems");
+    if (const fs::path fonts = i18n::fonts_dir(); !fonts.empty()) {
+        dirs.push_back(fonts.parent_path().parent_path() / "systems");
+    }
+    dirs.emplace_back("data/systems");
+#if defined(__PROSPERO__)
+    dirs.emplace_back("/app0/systems");
+#endif
+    static constexpr std::array<const char*, 3> kStems = {"model1", "model2", "model3"};
+    const auto load = [&](const std::string& stem, std::initializer_list<const char*> exts, SystemArt* out) {
+        for (const fs::path& dir : dirs) {
+            for (const char* ext : exts) {
+                std::error_code ec;
+                const fs::path  candidate = dir / (stem + ext);
+                if (!fs::is_regular_file(candidate, ec)) continue;
+                int                        w = 0, h = 0;
+                std::vector<unsigned char> rgba;
+                if (decode_image_rgba(candidate.string(), &w, &h, &rgba) && w > 0 && h > 0) {
+                    out->handle = m_picker_backend->create_texture(static_cast<u32>(w), static_cast<u32>(h), rgba.data());
+                    out->w      = static_cast<float>(w);
+                    out->h      = static_cast<float>(h);
+                    SM2_INFO("gui: system picture %s (%dx%d)", candidate.string().c_str(), w, h);
+                    if (out->handle != 0) return;
+                }
+            }
+        }
+    };
+    for (usize i = 0; i < kStems.size(); ++i) {
+        load(std::string(kStems[i]) + "_logo", {".png"}, &m_system_logo[i]);
+    }
+    for (usize i = 0; i < kStems.size(); ++i) {
+        load(kStems[i], {".jpg", ".jpeg", ".png"}, &m_system_art[i]);
+    }
+}
+
 void Gui::draw_picker(Config& config)
 {
+    const auto draw_wheels = [&] {
+        if (m_wheel_stage == 0) {
+            draw_system_wheel(config);
+        } else {
+            draw_picker_wheel(config);
+        }
+    };
+    if (!m_boot_done) {
+        // The title screen first; the list is drawn under it as it fades.
+        if (m_boot_leaving) {
+            if (config.picker_layout != "grid") {
+                draw_wheels();
+            }
+        }
+        draw_launch_sequence(config);
+        if (!m_boot_done) {
+            return;
+        }
+    }
+    if (config.picker_layout != "grid") {
+        draw_wheels();
+        return;
+    }
     poll_scraper_and_load_metadata();
 
     // Show the pointer in case a previous state (light-gun mode) hid it.

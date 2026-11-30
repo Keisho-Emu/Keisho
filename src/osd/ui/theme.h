@@ -56,7 +56,7 @@ struct Theme {
     const Palette* palette;
 };
 
-/// The built-in themes, Ink first (the default).
+/// The built-in themes, Control Room first (the default).
 [[nodiscard]] const Theme* themes(size_t* count);
 
 /// The theme with that ini key, or the default when none matches.

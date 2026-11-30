@@ -442,8 +442,10 @@ void Kit::end_group()
     const ImVec2 a     = m_group_top;
     const ImVec2 b(a.x + width, ImGui::GetItemRectMax().y);
     list->ChannelsSetCurrent(0);
-    list->AddRectFilled(a, b, m_p.panel, px(kFrameRound));
-    list->AddRect(a, b, m_p.edge, px(kFrameRound), 0, stroke());
+    if (!m_cards) {
+        list->AddRectFilled(a, b, m_p.panel, px(kFrameRound));
+        list->AddRect(a, b, m_p.edge, px(kFrameRound), 0, stroke());
+    }
     list->ChannelsMerge();
     m_in_group = false;
     ImGui::Dummy(ImVec2(0.0f, px(2.0f)));
@@ -492,11 +494,12 @@ Kit::Placed Kit::begin_row(const char* name, const char* about, float w, float h
     m_row_tip        = m_next_tip;
     m_next_tip       = nullptr;
 
-    const float  padx  = px(kRowPadX);
-    const float  pady  = px(kRowPadY);
+    const bool   card  = m_cards && m_in_group;
+    const float  padx  = px(card ? 16.0f : kRowPadX);
+    const float  pady  = px(card ? 11.0f : kRowPadY);
     const ImVec2 top   = ImGui::GetCursorScreenPos();
     const float  width = ImGui::GetContentRegionAvail().x;
-    if (m_in_group && m_group_rows > 0) {
+    if (!card && m_in_group && m_group_rows > 0) {
         list->AddLine(ImVec2(top.x + padx, top.y), ImVec2(top.x + width - padx, top.y), m_p.line, stroke());
     }
     ++m_group_rows;
@@ -521,6 +524,16 @@ Kit::Placed Kit::begin_row(const char* name, const char* about, float w, float h
     }
     placed.bottom  = top.y + row_h;
     m_row_hover_y0 = top.y;
+    if (card) {
+        // The card goes behind the texts already drawn: channel 0 is the
+        // group's background layer.
+        m_card_a = top;
+        m_card_b = ImVec2(top.x + width, top.y + row_h);
+        list->ChannelsSetCurrent(0);
+        list->AddRectFilled(m_card_a, m_card_b, m_p.panel, px(10.0f));
+        list->AddRect(m_card_a, m_card_b, with_alpha(m_p.edge, 0.55f), px(10.0f), 0, stroke());
+        list->ChannelsSetCurrent(1);
+    }
 
     // The (?) after the name, for the mouse.
     if (m_row_tip != nullptr) {
@@ -535,13 +548,26 @@ Kit::Placed Kit::begin_row(const char* name, const char* about, float w, float h
 
     // Reserve the row; the control is placed by its caller.
     ImGui::SetCursorScreenPos(top);
-    ImGui::Dummy(ImVec2(width, row_h));
+    ImGui::Dummy(ImVec2(width, row_h + (card ? px(8.0f) : 0.0f)));
     ImGui::SetCursorScreenPos(ImVec2(top.x, placed.bottom));
     return placed;
 }
 
 void Kit::end_row(const Placed& placed, bool control_hot)
 {
+    if (m_cards && m_in_group) {
+        // The row's card lights up while its control has focus or the mouse.
+        if (control_hot) {
+            ImDrawList* list = ImGui::GetWindowDrawList();
+            list->ChannelsSetCurrent(0);
+            list->AddRectFilled(m_card_a, m_card_b, m_p.hover, px(10.0f));
+            list->AddRect(m_card_a, m_card_b, with_alpha(m_p.accent, 0.75f), px(10.0f), 0,
+                          std::max(stroke(), px(1.5f)));
+            list->ChannelsSetCurrent(1);
+        }
+        // Rows end at their card; the gap to the next card follows.
+        ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x, placed.bottom + px(8.0f)));
+    }
     if (m_row_tip == nullptr) {
         return;
     }
@@ -877,15 +903,29 @@ bool Kit::slider(const char* name, const char* about, int& value, int lo, int hi
     }
 
     const float alpha = opts.disabled ? 0.5f : 1.0f;
+    const float th    = px(m_cards ? 7.0f : kTrackH);
     const float cy    = at.y + size.y * 0.5f;
     const float t     = hi > lo ? static_cast<float>(value - lo) / static_cast<float>(hi - lo) : 0.0f;
     const float kx    = x0 + (x1 - x0) * t;
-    list->AddRectFilled(ImVec2(x0, cy - px(kTrackH) * 0.5f), ImVec2(x1, cy + px(kTrackH) * 0.5f),
-                        with_alpha(m_p.edge, alpha), px(kTrackH));
-    list->AddRectFilled(ImVec2(x0, cy - px(kTrackH) * 0.5f), ImVec2(kx, cy + px(kTrackH) * 0.5f),
-                        with_alpha(m_p.accent, alpha), px(kTrackH));
+    list->AddRectFilled(ImVec2(x0, cy - th * 0.5f), ImVec2(x1, cy + th * 0.5f),
+                        with_alpha(m_p.edge, alpha), th);
+    list->AddRectFilled(ImVec2(x0, cy - th * 0.5f), ImVec2(kx, cy + th * 0.5f),
+                        with_alpha(m_p.accent, alpha), th);
     const float kr = px(kKnobR) * (active ? 1.15f : 1.0f);
-    list->AddCircleFilled(ImVec2(kx, cy), kr, with_alpha(hovered || active ? m_p.text : m_p.accent, alpha));
+    if (m_cards) {
+        // Control Room: tick dots along the track, a white knob ringed in
+        // the accent.
+        const int ticks = 10;
+        for (int i = 0; i <= ticks; ++i) {
+            const float tx = x0 + (x1 - x0) * static_cast<float>(i) / static_cast<float>(ticks);
+            const ImU32 col = tx <= kx ? with_alpha(m_p.on_accent, 0.55f * alpha) : with_alpha(m_p.muted, 0.55f * alpha);
+            list->AddCircleFilled(ImVec2(tx, cy), px(1.2f), col);
+        }
+        list->AddCircleFilled(ImVec2(kx, cy), kr + px(1.5f), with_alpha(m_p.accent, alpha));
+        list->AddCircleFilled(ImVec2(kx, cy), kr - px(0.5f), with_alpha(IM_COL32(255, 255, 255, 255), alpha));
+    } else {
+        list->AddCircleFilled(ImVec2(kx, cy), kr, with_alpha(hovered || active ? m_p.text : m_p.accent, alpha));
+    }
     if (focused && nav_visible()) {
         list->AddCircle(ImVec2(kx, cy), kr + px(3.0f), m_p.accent, 0, std::max(stroke(), px(1.5f)));
     }

@@ -306,6 +306,21 @@ private:
     void apply_scale();
     void apply_language();
     void draw_picker(Config& config);
+    /// The game list as a cover wheel (gui_wheel.cpp), Config::picker_layout "wheel".
+    void draw_picker_wheel(Config& config);
+    /// The system wheel before the games: Model 1, 2 and 3 with their story.
+    void draw_system_wheel(Config& config);
+    /// A system's backdrop (its picture, or a generated one) over the whole
+    /// window at `alpha`, darkened by `dim`.
+    void draw_system_backdrop(ImDrawList* list, int system, float alpha, float dim);
+    /// Loads the systems' pictures once (systems/model1.jpg ...).
+    void ensure_system_art();
+    /// The launch sequence before the list (gui_boot.cpp), once per start.
+    void draw_launch_sequence(Config& config);
+    /// The loading screen while a chosen game loads (gui_boot.cpp).
+    void draw_launch_loading(const std::string& title);
+    /// Upload an entry's artwork on first need, as the grid does.
+    void ensure_picker_art(PickerEntry& entry);
     void poll_scraper_and_load_metadata();
     void apply_theme(const Config& config);
     void autosave(Config& config);
@@ -567,6 +582,42 @@ private:
     bool                       m_picker_searching    = false; ///< the search field is being typed in
     bool                       m_picker_drop_search  = false; ///< Escape: leave the field
     bool                       m_picker_can_return   = false;
+
+    // The cover wheel (gui_wheel.cpp): position and velocity in covers, the
+    // cover it springs to, and the details panel.
+    bool  m_wheel_ready         = false;
+    int   m_wheel_count         = 0;
+    int   m_wheel_entry         = -1;  ///< m_picker_selected as the wheel last saw it
+    float m_wheel_pos           = 0.0f;
+    float m_wheel_vel           = 0.0f;
+    float m_wheel_target        = 0.0f;
+    bool  m_wheel_scrubbing     = false;
+    bool  m_wheel_stick_armed   = false;  ///< the stick was seen at rest
+
+    // The launch sequence (gui_boot.cpp): shown the first time the list is.
+    bool  m_boot_done       = false;
+    bool  m_boot_leaving    = false;
+    float m_boot_time       = 0.0f;
+    float m_boot_leave_time = 0.0f;
+    bool  m_wheel_details       = false;
+    float m_wheel_open_anim     = 0.0f;
+    bool  m_wheel_quit_open     = false;  ///< "Quit Keisho?" is up over the wheel
+    float m_wheel_quit_anim     = 0.0f;
+    int   m_wheel_frame         = -1;     ///< the ImGui frame the wheel last drew in
+    int   m_wheel_stage         = 0;      ///< 0: the systems, 1: the games of one
+    float m_sys_pos             = 1.0f;   ///< the system wheel, Model 2 in front at first
+    float m_sys_vel             = 0.0f;
+    float m_sys_target          = 1.0f;
+    bool  m_sys_stick_held      = false;
+    struct SystemArt {
+        u64   handle = 0;
+        float w = 0.0f, h = 0.0f;
+    };
+    std::array<SystemArt, 3> m_system_art{};
+    std::array<SystemArt, 3> m_system_logo{};  ///< systems/model1_logo.png ...: the badge on the card
+    bool                     m_system_art_tried = false;
+    float m_wheel_caption       = 0.0f;  ///< the caption's opacity
+    int   m_wheel_caption_entry = -1;    ///< the entry the caption names
     bool                       m_pending_return_to_picker = false;
 };
 

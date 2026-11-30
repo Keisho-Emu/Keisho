@@ -412,6 +412,8 @@ add_library(sm2_osd STATIC
     osd/drive_command.cpp
     osd/frame_pacer.cpp
     osd/gui.cpp
+    osd/gui_wheel.cpp
+    osd/gui_boot.cpp
     osd/i18n.cpp
     osd/indy_board.cpp
     osd/input.cpp

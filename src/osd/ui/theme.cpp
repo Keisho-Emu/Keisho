@@ -139,7 +139,30 @@ constexpr Palette kContrast = {
     .light     = false,
 };
 
-constexpr std::array<Theme, 5> kThemes = {{
+/// Control Room: a deep teal console, cards a step lighter, a bright teal
+/// for focus and what is on (after the ps5-homebrew-ui settings design).
+constexpr Palette kControl = {
+    .backdrop  = rgb(0x071518),
+    .panel     = rgb(0x0F2328),
+    .card      = rgb(0x183238),
+    .line      = rgb(0xDFF3F0, 0x18),
+    .edge      = rgb(0xDFF3F0, 0x2C),
+    .hover     = rgb(0xDFF3F0, 0x10),
+    .text      = rgb(0xEAF6F4),
+    .muted     = rgb(0x9CB7B3),
+    .faint     = rgb(0x63807C),
+    .accent    = rgb(0x35D6C4),
+    .on_accent = rgb(0x04211D),
+    .active    = rgb(0x1FA696),
+    .on_active = rgb(0xF2FFFD),
+    .good      = rgb(0x6CD39A),
+    .warn      = rgb(0xE8B84A),
+    .bad       = rgb(0xEC6A6A),
+    .light     = false,
+};
+
+constexpr std::array<Theme, 6> kThemes = {{
+    {"control",  N_("Control Room"),  N_("deep teal console with bright teal accents"),  &kControl},
     {"ink",      N_("Ink"),           N_("charcoal and warm grey, a cool blue"),        &kInk},
     {"sunset",   N_("Sunset"),        N_("indigo night, coral and pink from the logo"), &kSunset},
     {"paper",    N_("Paper"),         N_("light: warm paper, vermilion and indigo"),    &kPaper},

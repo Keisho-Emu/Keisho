@@ -740,7 +740,9 @@ bool load_config(const std::string& path, Config* out, std::vector<std::string>*
         } else if (key == "language") {
             out->language = value.empty() ? "auto" : value;
         } else if (key == "theme") {
-            out->theme = value.empty() ? "ink" : lowered(value);
+            out->theme = value.empty() ? "control" : lowered(value);
+        } else if (key == "picker_layout") {
+            out->picker_layout = lowered(value) == "grid" ? "grid" : "wheel";
         } else if (key == "show_notifications") {
             if (!parse_bool(value, &out->show_notifications)) {
                 bad_value();
@@ -1391,6 +1393,7 @@ bool save_config(const std::string& path, const Config& config)
         << "\n[system]\n"
         << "language = " << config.language << "\n"
         << "theme = " << config.theme << "\n"
+        << "picker_layout = " << config.picker_layout << "\n"
         << "input_background = " << bool_text(config.input_background) << "\n"
         << "rewind = " << bool_text(config.rewind) << "\n"
         << "rewind_buffer_mb = " << config.rewind_buffer_mb << "\n";

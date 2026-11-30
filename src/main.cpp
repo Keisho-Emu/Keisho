@@ -2433,6 +2433,12 @@ int main(int argc, char** argv)
                     entry.name   = stem;
                     entry.title  = match->title;
                     entry.system = system_label(bucket);
+                    // games.xml's facts, so the list has them offline; the
+                    // scraper's metadata, where it has some, fills in more.
+                    if (match->year != 0) {
+                        entry.year = std::to_string(match->year);
+                    }
+                    entry.manufacturer = match->manufacturer;
                     if (const auto cover_it = local_covers.find(stem); cover_it != local_covers.end()) {
                         entry.local_art_paths.push_back(cover_it->second);
                     }

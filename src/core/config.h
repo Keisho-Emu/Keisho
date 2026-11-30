@@ -105,9 +105,12 @@ struct Config {
     /// "auto" to follow the system's preferred languages.
     std::string language = "auto";
 
-    /// Overlay theme, by its key (see osd/ui/theme.h): "ink", "sunset",
+    /// Overlay theme, by its key (see osd/ui/theme.h): "control", "ink", "sunset",
     /// "paper", "arcade" or "contrast".
-    std::string theme = "ink";
+    std::string theme = "control";
+
+    /// The game list's layout: "wheel" (a cover carousel) or "grid".
+    std::string picker_layout = "wheel";
 
     /// Gun mode: the aiming crosshair, and the OS cursor hidden. Auto turns it
     /// on in a gun game, hiding the cursor while a player aims with the mouse

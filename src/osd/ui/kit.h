@@ -83,6 +83,10 @@ public:
     Kit(const Palette& palette, float scale, NavState* nav = nullptr);
 
     [[nodiscard]] const Palette& palette() const { return m_p; }
+    /// Cards: each row of a group on its own rounded card, apart from the
+    /// next, instead of one framed column with lines between (the Control
+    /// Room layout of the settings).
+    void set_cards(bool on) { m_cards = on; }
     /// Points to pixels at the overlay's scale.
     [[nodiscard]] float px(float points) const { return points * m_scale; }
     /// The small text size in pixels, for explanations and hints.
@@ -158,6 +162,9 @@ public:
     /// group (and the start of a navigation row for it; `free` keeps ImGui's
     /// own movement among its items).
     void divider(bool free = false);
+    /// A new navigation row begins (NavState) without a separator: content
+    /// laid out by hand, like the settings' categories.
+    void nav_row(bool free);
     /// Right after the first focusable item of content drawn by hand: moves
     /// focus to it when Up/Down asked for this row.
     void focus_if_asked();
@@ -199,8 +206,6 @@ private:
     /// Takes Left/Right (keyboard and D-pad) for the focused item `id` and
     /// says which way, -1, 0 or 1.
     static int steer(ImGuiID id);
-    /// A new navigation row begins (NavState); whether focus is asked here.
-    void nav_row(bool free);
     bool dropdown_impl(const char* name, const char* about, std::span<const std::string> labels,
                        int& value, char* filter, size_t filter_size, const Opts& opts);
     bool press_button(const char* label, ImVec2 at, ImVec2 size, Tone tone, Icon icon,
@@ -215,6 +220,8 @@ private:
     int         m_group_rows   = 0;
     bool        m_in_group     = false;
     float       m_row_hover_y0 = 0.0f;
+    bool        m_cards        = false;
+    ImVec2      m_card_a{}, m_card_b{};  ///< the card of the current row, in card mode
     const char* m_next_tip     = nullptr;
     const char* m_row_tip      = nullptr;
     std::string m_focused_tip;
