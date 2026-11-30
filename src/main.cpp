@@ -45,6 +45,9 @@
 #include "osd/app_menu.h"
 #include "hw/save_state_io.h"
 #include "osd/audio.h"
+#if defined(__PROSPERO__)
+#  include "osd/ps5_platform.h"
+#endif
 #include "osd/outputs.h"
 #include "osd/frame_pacer.h"
 #include "osd/gui.h"
@@ -1028,6 +1031,11 @@ int main(int argc, char** argv)
 #if defined(_WIN32)
     attach_windows_console();
 #endif
+#if defined(__PROSPERO__)
+    // Before anything reads a path: config, saves and ROMs under /data/keisho,
+    // and the working directory at games.xml.
+    osd::ps5_prepare_environment(argc > 0 ? argv[0] : nullptr);
+#endif
 #if defined(__ANDROID__)
     SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
     SDL_SetHint(SDL_HINT_RETURN_KEY_HIDES_IME, "1");
@@ -1097,7 +1105,8 @@ int main(int argc, char** argv)
 
     const bool  cli_query       = options.list_gpus || options.list_gamepads || options.list_games;
     std::string active_log_file = options.log_file;
-#if defined(_WIN32)
+#if defined(_WIN32) || defined(__PROSPERO__)
+    // No console to read stderr on: log beside keisho.ini.
     if (active_log_file.empty() && !cli_query) {
         active_log_file = (config_dir.empty()
                                ? std::filesystem::path("keisho.log")
@@ -1115,6 +1124,18 @@ int main(int argc, char** argv)
             std::atexit(&log::close_log_file);
         }
     }
+#if defined(__PROSPERO__)
+    {
+        // ps5_prepare_environment() ran before the log was open.
+        const std::string& report = osd::ps5_environment_report();
+        usize start = 0;
+        while (start < report.size()) {
+            const usize end = report.find('\n', start);
+            SM2_INFO("%s", report.substr(start, end - start).c_str());
+            start = end == std::string::npos ? report.size() : end + 1;
+        }
+    }
+#endif
 
     Config                   from_file = defaults;
     std::vector<std::string> problems;
@@ -1311,6 +1332,12 @@ int main(int argc, char** argv)
                                        ? options.filters_path
                                        : filters_file_in(config_dir.empty() ? "." : config_dir);
     resolve_default_paths(&options.config, config_in_cwd, config_dir);
+#if defined(__PROSPERO__)
+    // A first run on the console looks for ROMs in /data/keisho/roms.
+    if (options.config.model2_rom_dir.empty()) {
+        options.config.model2_rom_dir = osd::kPs5RomDir;
+    }
+#endif
     {
         ModelFilters initial_filters;
         static_cast<void>(load_or_create_filters(filters_path, &initial_filters));

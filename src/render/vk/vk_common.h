@@ -20,7 +20,12 @@
 #include "core/types.h"
 #include "render/backend.h"
 
-#include <vulkan/vulkan.h>
+#if defined(SM2_VK_USE_VOLK)
+// The Vulkan commands are volk's function pointers (VK_NO_PROTOTYPES).
+#  include <volk.h>
+#else
+#  include <vulkan/vulkan.h>
+#endif
 
 #include <array>
 

@@ -393,6 +393,15 @@ if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/hw/model3/model3_sound_port.cpp")
 endif()
 
 # ---------------------------------------------------------------------------
+# keisho-bench: headless timing of the core (SM2_CORE_ONLY)
+# ---------------------------------------------------------------------------
+
+if(SM2_CORE_ONLY)
+    add_subdirectory(bench)
+    return()
+endif()
+
+# ---------------------------------------------------------------------------
 # sm2_osd — window, input, audio, config
 # ---------------------------------------------------------------------------
 
@@ -416,6 +425,12 @@ add_library(sm2_osd STATIC
 )
 if(SM2_PLATFORM_ANDROID)
     target_sources(sm2_osd PRIVATE osd/android_platform.cpp)
+endif()
+if(PS5)
+    target_sources(sm2_osd PRIVATE osd/ps5_platform.cpp)
+    if(SM2_PS5_TITLE)
+        target_compile_definitions(sm2_osd PUBLIC SM2_PS5_TITLE=1)
+    endif()
 endif()
 # The host's application menu: a "Settings..." item on macOS, nothing elsewhere.
 if(SM2_PLATFORM_MACOS)
@@ -492,6 +507,15 @@ if(SM2_PLATFORM_ANDROID)
     )
     set(SM2_APP_TARGET main)
 else()
+    if(SM2_PS5_TITLE)
+        # A PS5 native title: linked against RADV, signed and laid out as
+        # dist/<TITLE_ID>/ by ps5/title/link-title.sh, which takes CMake's link
+        # line as its inputs.
+        set(SM2_PS5_TITLE_DIR "${CMAKE_BINARY_DIR}/dist/PPSA99640")
+        set(SM2_PS5_VULKAN_DIR "" CACHE PATH "mihawk-99/PS5_Vulkan checkout (its build and runtime)")
+        set(CMAKE_CXX_LINK_EXECUTABLE
+            "env PS5_VULKAN_DIR=${SM2_PS5_VULKAN_DIR} PS5_PAYLOAD_SDK=${PS5_PAYLOAD_SDK} RADV_ARCHIVE=${SM2_PS5_RADV_DIR}/lib/libvulkan_radeon.ps5.a KEISHO_TITLE_DIR=${SM2_PS5_TITLE_DIR} KEISHO_SOURCE_DIR=${CMAKE_SOURCE_DIR} bash ${CMAKE_SOURCE_DIR}/ps5/title/link-title.sh <TARGET> <OBJECTS> <LINK_LIBRARIES>")
+    endif()
     add_executable(keisho
         main.cpp
     )

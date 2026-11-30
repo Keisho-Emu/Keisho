@@ -516,6 +516,12 @@ std::optional<std::string> GameDatabase::locate()
 #endif
     candidates.emplace_back("games.xml");
     candidates.emplace_back("data/games.xml");
+#if defined(__PROSPERO__)
+    // A PS5 native title's own folder, then a homebrew's: beside the eboot.
+    candidates.emplace_back("/app0/games.xml");
+    candidates.emplace_back("/data/homebrew/Keisho/games.xml");
+    candidates.emplace_back("/data/keisho/games.xml");
+#endif
 
     const std::filesystem::path exe_dir = executable_directory();
     if (!exe_dir.empty()) {

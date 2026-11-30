@@ -92,10 +92,21 @@ else()
     set(SM2_DEFAULT_GL_DESKTOP ON)
     set(SM2_DEFAULT_GL_ES      OFF)
 endif()
+# Core only: the emulated machines and a headless benchmark, without SDL, the
+# GUI, shaders or any GPU backend. Used to bring Keisho up on targets that have
+# none of those yet, such as a jailbroken PS5 (see ps5/).
+option(SM2_CORE_ONLY "Build only the emulation core and keisho-bench" OFF)
+if(SM2_CORE_ONLY)
+    set(SM2_DEFAULT_GL_DESKTOP OFF)
+    set(SM2_DEFAULT_GL_ES      OFF)
+endif()
 option(SM2_BUILD_VULKAN         "Build the Vulkan backend"                 OFF)
 # Present through an SDL_Renderer with the software renderer, for targets with
 # no GPU API (a jailbroken PS5). Off elsewhere: the GPU backends present better.
 option(SM2_BUILD_SDL_RENDERER   "Build the SDL_Renderer presenter (no GPU)" OFF)
+# A PS5 native title: Vulkan on RADV, linked and signed into a title folder
+# (dist/<TITLE_ID>/) that ShadowMountPlus installs with an icon. See ps5/title.
+option(SM2_PS5_TITLE            "Build Keisho as a PS5 native title (Vulkan/RADV)" OFF)
 option(SM2_BUILD_OPENGL_DESKTOP "Build the OpenGL 4.3 core desktop backend" ${SM2_DEFAULT_GL_DESKTOP})
 option(SM2_BUILD_OPENGL_ES      "Build the OpenGL ES 3.1 backend (ARM)"    ${SM2_DEFAULT_GL_ES})
 
@@ -153,9 +164,10 @@ endif()
 include(Optimization)
 include(CompilerWarnings)
 include(Dependencies)
-include(EmbedShaders)
-
-add_subdirectory(shaders)
+if(NOT SM2_CORE_ONLY AND SM2_NEEDS_SHADERS)
+    include(EmbedShaders)
+    add_subdirectory(shaders)
+endif()
 add_subdirectory(src)
 
 if(SM2_BUILD_TESTS)

@@ -40,7 +40,21 @@ endif()
 # than through volk: one device and one submitting thread make volk's saving
 # not worth it. glslc (below) is required regardless, as it also lints the GL
 # shaders.
-if(SM2_BUILD_VULKAN)
+if(SM2_BUILD_VULKAN AND SM2_PS5_TITLE)
+    # A PS5 title links RADV (PS5_Vulkan) and has no loader: the headers come
+    # with the RADV release, and every command goes through volk.
+    set(SM2_PS5_RADV_DIR "" CACHE PATH "PS5_Vulkan's radv-release directory (include/, lib/)")
+    if(NOT EXISTS "${SM2_PS5_RADV_DIR}/include/vulkan/vulkan.h")
+        message(FATAL_ERROR "SM2_PS5_TITLE needs -DSM2_PS5_RADV_DIR=<PS5_Vulkan>/.deps/native/radv-release")
+    endif()
+    add_library(sm2_volk STATIC "${CMAKE_SOURCE_DIR}/ps5/vulkan/volk/volk.c")
+    target_include_directories(sm2_volk SYSTEM PUBLIC
+        "${CMAKE_SOURCE_DIR}/ps5/vulkan/volk" "${SM2_PS5_RADV_DIR}/include")
+    target_compile_definitions(sm2_volk PUBLIC VK_NO_PROTOTYPES SM2_VK_USE_VOLK)
+    add_library(Vulkan::Vulkan ALIAS sm2_volk)
+    set(Vulkan_FOUND TRUE)
+    set(Vulkan_VERSION "RADV (PS5_Vulkan) through volk")
+elseif(SM2_BUILD_VULKAN)
     find_package(Vulkan QUIET)
     if(NOT Vulkan_FOUND AND ANDROID)
         find_path(Vulkan_INCLUDE_DIR NAMES vulkan/vulkan.h)
@@ -77,6 +91,14 @@ if(SM2_BUILD_VULKAN)
     endif()
 endif()
 
+if(NOT SM2_CORE_ONLY)  # the window, GUI and GPU side; the core-only (PS5 bench) build skips it
+# Shaders are only for the GPU backends; an SDL_Renderer-only build has none.
+set(SM2_NEEDS_SHADERS OFF)
+if(SM2_BUILD_VULKAN OR SM2_BUILD_OPENGL_DESKTOP OR SM2_BUILD_OPENGL_ES)
+    set(SM2_NEEDS_SHADERS ON)
+endif()
+
+if(SM2_NEEDS_SHADERS)
 # glslc compiles GLSL to SPIR-V at build time.
 set(_sm2_glslc_hints
     "$ENV{VULKAN_SDK}/bin"
@@ -112,13 +134,15 @@ if(NOT SM2_GLSLC)
         "  macOS         : install the LunarG Vulkan SDK, then source its setup-env.sh\n"
         "If the SDK is installed, set VULKAN_SDK or pass -DSM2_GLSLC=/path/to/glslc.")
 endif()
+endif()  # SM2_NEEDS_SHADERS
 
 # ---------------------------------------------------------------------------
 # SDL3 — window, input, audio
 # ---------------------------------------------------------------------------
 
 # Static vendored SDL3 on Windows; shared on Android so JNI_OnLoad is exported.
-if(WIN32 OR ANDROID)
+# The PS5 always builds its own, with the drivers in ps5/sdl3.
+if(WIN32 OR ANDROID OR PS5)
     set(SDL3_FOUND FALSE)
 else()
     find_package(SDL3 3.2 CONFIG QUIET)
@@ -176,6 +200,8 @@ if(SM2_BUILD_VULKAN)
             INTERFACE_INCLUDE_DIRECTORIES "${SM2_3RDPARTY}/VulkanMemoryAllocator/include")
     endif()
 endif()
+
+endif()  # NOT SM2_CORE_ONLY
 
 # ---------------------------------------------------------------------------
 # miniz — zip reading and CRC32 for the ROM loader
@@ -257,6 +283,7 @@ else()
     target_compile_options(sm2_stb PRIVATE -w)
 endif()
 
+if(NOT SM2_CORE_ONLY)  # the window, GUI and GPU side; the core-only (PS5 bench) build skips it
 # ---------------------------------------------------------------------------
 # libcurl — HTTP for the game picker's artwork scraper (soft dependency)
 # ---------------------------------------------------------------------------
@@ -273,6 +300,8 @@ else()
     set(SM2_HAVE_CURL FALSE)
     set(SM2_CURL_ORIGIN "not found — artwork scraping disabled (picker offline-only)")
 endif()
+
+endif()  # NOT SM2_CORE_ONLY
 
 # ---------------------------------------------------------------------------
 # LZMA SDK — 7z reading for the ROM loader
@@ -331,6 +360,7 @@ else()
     endif()
 endif()
 
+if(NOT SM2_CORE_ONLY)  # the window, GUI and GPU side; the core-only (PS5 bench) build skips it
 # ---------------------------------------------------------------------------
 # Dear ImGui — immediate-mode GUI for the settings overlay
 # ---------------------------------------------------------------------------
@@ -411,6 +441,10 @@ else()
         target_compile_definitions(sm2_imgui_vk PRIVATE
             IMGUI_IMPL_VULKAN_HAS_DYNAMIC_RENDERING
         )
+        if(SM2_PS5_TITLE)
+            # No loader on a PS5: ImGui's backend calls through volk too.
+            target_compile_definitions(sm2_imgui_vk PUBLIC IMGUI_IMPL_VULKAN_USE_VOLK)
+        endif()
         if(NOT MSVC)
             target_compile_options(sm2_imgui_vk PRIVATE -w)
         endif()
@@ -469,6 +503,8 @@ else()
         endif()
     endif()
 endif()
+
+endif()  # NOT SM2_CORE_ONLY
 
 # ---------------------------------------------------------------------------
 # Musashi — the 68000 in the sound board
@@ -581,6 +617,7 @@ else()
     target_compile_options(sm2_ymfm PRIVATE -w)
 endif()
 
+if(NOT SM2_CORE_ONLY)  # the window, GUI and GPU side; the core-only (PS5 bench) build skips it
 # ---------------------------------------------------------------------------
 # HarfBuzz and SheenBidi — text shaping for translated overlay text
 # ---------------------------------------------------------------------------
@@ -646,3 +683,5 @@ if(SM2_PLATFORM_LINUX)
             "(Debian/Ubuntu), fontconfig-devel (Fedora) or fontconfig (Arch).")
     endif()
 endif()
+
+endif()  # NOT SM2_CORE_ONLY

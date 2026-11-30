@@ -778,6 +778,11 @@ void init()
 #endif
     candidates.emplace_back("lang");
     candidates.emplace_back("data/lang");
+#if defined(__PROSPERO__)
+    // A PS5 native title cannot chdir into its folder: look there directly.
+    candidates.emplace_back("/app0/lang");
+    candidates.emplace_back("/data/homebrew/Keisho/lang");
+#endif
     if (const char* base = SDL_GetBasePath(); base != nullptr) {
         const std::filesystem::path exe_dir(base);
         candidates.push_back(exe_dir / "lang");

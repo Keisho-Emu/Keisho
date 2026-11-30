@@ -327,6 +327,17 @@ void Context::shutdown()
 
 bool Context::create_instance(const ContextConfig& config)
 {
+#if defined(SM2_VK_USE_VOLK)
+    // No Vulkan loader (a PS5 links RADV into the title): every command goes
+    // through volk, starting from the vkGetInstanceProcAddr SDL loaded.
+    const auto get_instance_proc =
+        reinterpret_cast<PFN_vkGetInstanceProcAddr>(SDL_Vulkan_GetVkGetInstanceProcAddr());
+    if (get_instance_proc == nullptr) {
+        SM2_ERROR("SDL_Vulkan_GetVkGetInstanceProcAddr failed: %s", SDL_GetError());
+        return false;
+    }
+    volkInitializeCustom(get_instance_proc);
+#endif
     const auto enumerate_version = reinterpret_cast<PFN_vkEnumerateInstanceVersion>(
         vkGetInstanceProcAddr(VK_NULL_HANDLE, "vkEnumerateInstanceVersion"));
     u32 loader_version = VK_API_VERSION_1_0;
@@ -425,6 +436,9 @@ bool Context::create_instance(const ContextConfig& config)
         SM2_ERROR("vkCreateInstance failed: %s", result_string(result));
         return false;
     }
+#if defined(SM2_VK_USE_VOLK)
+    volkLoadInstance(m_instance);
+#endif
 
     SM2_INFO("Vulkan instance created (loader %u.%u.%u, portability %s, validation %s)",
              VK_API_VERSION_MAJOR(loader_version),
@@ -732,6 +746,9 @@ bool Context::create_device()
     create_info.ppEnabledExtensionNames = extensions.data();
 
     SM2_VK_TRY(vkCreateDevice(m_physical_device, &create_info, nullptr, &m_device));
+#if defined(SM2_VK_USE_VOLK)
+    volkLoadDevice(m_device);
+#endif
     if (!load_device_functions(m_device)) {
         return false;
     }
@@ -1185,6 +1202,10 @@ bool Context::begin_frame()
 
         // Detect a drawable-size change directly: MoltenVK does not reliably report
         // OUT_OF_DATE / SUBOPTIMAL on resize (e.g. a macOS fullscreen toggle).
+        // Not on a PS5: its VK_KHR_display surface has the VideoOut mode's fixed
+        // extent (3840x2160), unrelated to the window's size, and comparing the
+        // two rebuilt the swapchain every frame.
+#if !defined(__PROSPERO__)
         {
             u32 dw = 0;
             u32 dh = 0;
@@ -1194,6 +1215,7 @@ bool Context::begin_frame()
                 m_needs_recreation = true;
             }
         }
+#endif
 
         if ((m_needs_recreation || m_swapchain == VK_NULL_HANDLE) && !recreate_swapchain()) {
             return false;

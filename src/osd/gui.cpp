@@ -1017,9 +1017,18 @@ void Gui::page_display(ui::Kit& kit, Config& config, const std::vector<std::stri
             config.gpu = current == 0 ? std::string() : gpu_names[static_cast<size_t>(current) - 1];
         }
     }
-#if !defined(__ANDROID__)
-    kit.tip(tr("Waits for the display before showing a frame. Stops tearing; adds up to a frame of delay."));
-    kit.toggle(tr("Vsync"), tr("Wait for vertical blank before presenting."), config.vsync);
+#if defined(__PROSPERO__)
+    // Always the whole screen, flipped on the console's vblank: no window to
+    // size. The homebrew build (no GPU) explains why the GPU options are off.
+    if (m_software_only) {
+        kit.paragraph(nullptr, tr("This build has no GPU access: the software renderer draws the game at "
+                                  "the arcade's 496x384 and it is scaled to the screen."));
+    }
+#elif !defined(__ANDROID__)
+    if (!m_software_only) {
+        kit.tip(tr("Waits for the display before showing a frame. Stops tearing; adds up to a frame of delay."));
+        kit.toggle(tr("Vsync"), tr("Wait for vertical blank before presenting."), config.vsync);
+    }
     kit.toggle(tr("Fullscreen"), nullptr, config.fullscreen);
     {
         int w = static_cast<int>(config.window_width);
@@ -1398,8 +1407,13 @@ void Gui::page_hotkeys(ui::Kit& kit, Config& config)
     }
 
     kit.begin_group(tr("Gamepad"));
+#if defined(__PROSPERO__)
+    kit.tip(tr("Hold the right half of the touchpad click (the PS5 keeps the PS button) and press a button for "
+               "the menu, save, load, rewind and the rest; the Input page lists them."));
+#else
     kit.tip(tr("Hold Guide and press a button for the menu, save, load, rewind and the rest; the Input page "
                "lists them. Off for a host that maps the hotkeys itself, such as Batocera."));
+#endif
     kit.toggle(tr("Guide button shortcuts"), tr("Guide held with a button: menu, save, load, rewind..."),
                config.pad_shortcuts);
     kit.end_group();
@@ -1660,10 +1674,16 @@ void Gui::page_states(ui::Kit& kit, const Config& config)
         return;
     }
     kit.begin_group(tr("Save states"));
+#if defined(__PROSPERO__)
+    static_cast<void>(config);
+    kit.paragraph(nullptr, tr("Save the whole machine to a slot and restore it later. Quick-save is "
+                              "Touchpad right + Square, quick-load is Touchpad right + Triangle."));
+#else
     kit.paragraph(nullptr, trf("Save the whole machine to a slot and restore it later. Quick-save is %s, "
                                "quick-load is %s.",
                                hotkey_label(config, Config::Hotkey::QuickSave),
                                hotkey_label(config, Config::Hotkey::QuickLoad)).c_str());
+#endif
     static constexpr std::array<const char*, 3> kActions = {N_("Save"), N_("Load"), N_("Delete")};
     const std::array<const char*, 3>            labels   = tr_all(kActions);
     for (const StateSlot& s : m_state_slots) {
@@ -3769,8 +3789,14 @@ void Gui::page_gamepad(ui::Kit& kit, Config& config, Input* input)
         if (clicked == 0) advance();
         if (clicked == 1) cancel_captures();
     } else if (m_pad_view == kViewShortcuts) {
+#if defined(__PROSPERO__)
+        kit.paragraph(nullptr, tr("Guide is the right half of the touchpad click on a PS5; the left half is "
+                                  "Back (coin). Hold it, then press the other button; the game does not see "
+                                  "them. Exit goes back to the games when there are some."));
+#else
         kit.paragraph(nullptr, tr("Hold Guide, then press the other button; the game does not see them. Exit "
                                   "goes back to the games when there are some. Service and Test always work."));
+#endif
     } else if (hidden > 0) {
         kit.paragraph(nullptr, i18n::trnf("Click a control or press Enter on it, then press the pad input for it. "
                                           "Right-click, Delete or X clears it. %d slot this cabinet has no control "
@@ -6229,6 +6255,15 @@ void Gui::draw_picker(Config& config)
 #if defined(__ANDROID__)
         list->AddText(ImVec2(origin.x + margin, origin.y + room.y - foot_h + (foot_h - font) * 0.5f), p.muted,
                       tr("Tap a game to select, then tap Play (or tap twice) to launch."));
+#elif defined(__PROSPERO__)
+        // No keyboard on a PS5, and the PS button belongs to the system: the
+        // right half of the touchpad click stands in for Guide.
+        const char* hint = tr("Cross: play   Touchpad right + Cross: settings   Touchpad right + Options: quit");
+        const float w    = ImGui::CalcTextSize(hint).x;
+        list->AddText(ImVec2(origin.x + room.x - margin - w, origin.y + room.y - foot_h + (foot_h - font) * 0.5f),
+                      p.faint, hint);
+        list->AddText(ImVec2(origin.x + margin, origin.y + room.y - foot_h + (foot_h - font) * 0.5f), p.faint,
+                      tr("The D-pad chooses."));
 #else
         std::string hint = trf("Enter: play   %s: settings   %s: quit", hotkey_label(config, Config::Hotkey::Overlay),
                                hotkey_label(config, Config::Hotkey::Quit));
