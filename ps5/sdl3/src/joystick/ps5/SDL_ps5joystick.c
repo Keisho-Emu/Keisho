@@ -168,7 +168,10 @@ static Sint16 PS5_Stick(Uint8 value)
 
 static Sint16 PS5_Trigger(Uint8 value)
 {
-    return (Sint16)(((int)value * 32767) / 255);
+    /* 0..255 to the joystick axis' full -32768..32767, as SDL's own PS5
+       driver reports a trigger: the gamepad mapping reads a trigger axis
+       over the whole range, so 0 here would be a trigger held half way. */
+    return (Sint16)((int)value * 257 - 32768);
 }
 
 static PS5_PadContext *PS5_GetDevice(int device_index)
@@ -328,6 +331,8 @@ static bool PS5_JoystickOpen(SDL_Joystick *joystick, int device_index)
     SDL_zero(ctx->last);
     ctx->last.left_stick.x = ctx->last.left_stick.y = 128;
     ctx->last.right_stick.x = ctx->last.right_stick.y = 128;
+    /* Not 0, so the first update reports the triggers at rest. */
+    ctx->last.analog_buttons.l2 = ctx->last.analog_buttons.r2 = 1;
 
     joystick->nbuttons = (int)SDL_arraysize(ps5_buttons);
     joystick->naxes = PS5_AXIS_COUNT;
