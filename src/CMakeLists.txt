@@ -413,6 +413,7 @@ add_library(sm2_osd STATIC
     osd/frame_pacer.cpp
     osd/gui.cpp
     osd/gui_wheel.cpp
+    osd/gui_folders.cpp
     osd/gui_boot.cpp
     osd/i18n.cpp
     osd/indy_board.cpp

@@ -1240,11 +1240,28 @@ void Gui::draw_system_wheel(Config& config)
         }
     }
 
+    // No games anywhere yet: say so, and offer the search.
+    const bool no_games = counts[0] + counts[1] + counts[2] == 0;
+    if (no_games) {
+        const ImVec2 ba(cx - 330.0f * u, oy + 60.0f * u), bb(cx + 330.0f * u, oy + 96.0f * u);
+        list->AddRectFilled(ba, bb, ui::with_alpha(kGlassFill, 0.92f), 20.0f * u);
+        list->AddRect(ba, bb, ui::with_alpha(si.accent, 0.8f), 20.0f * u, 0, 1.5f * u);
+        pad::glyph(list, font, Glyph::Square, ImVec2(ba.x + 30.0f * u, (ba.y + bb.y) * 0.5f), 12.0f * u);
+        list->AddText(font, 17.0f * u, ImVec2(ba.x + 54.0f * u, ba.y + 8.0f * u), kInk,
+                      tr("No games yet. Press Square to find your ROMs on a USB drive."));
+        ImGui::SetCursorScreenPos(ba);
+        if ((ImGui::InvisibleButton("##find_roms", ImVec2(bb.x - ba.x, bb.y - ba.y)) || pressed(ImGuiKey_GamepadFaceLeft) || pressed(ImGuiKey_F3))
+            && !m_wheel_quit_open) {
+            open_rom_search();
+        }
+    }
     hints_row(list, font, u, ox + 1216.0f * u, oy + 673.0f * u,
               {{{Glyph::DPad}, tr("Choose")},
                {{Glyph::Cross}, tr("Enter")},
+               {{Glyph::Square}, tr("Find ROMs")},
                {{Glyph::Triangle}, tr("Settings")},
                {{Glyph::Circle}, tr("Quit")}});
+    if (!no_games && (pressed(ImGuiKey_GamepadFaceLeft) || pressed(ImGuiKey_F3))) open_rom_search();
 
     // Into the games of the board chosen, when it has any.
     if (enter && !m_wheel_quit_open) {

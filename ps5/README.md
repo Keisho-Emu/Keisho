@@ -60,8 +60,10 @@ to see whether a new target holds full speed before anything else is ported.
 1. Copy `dist/PPSA99640/` to `/data/homebrew/PPSA99640/` on the console (FTP).
 2. Run ShadowMountPlus (1.7beta4 or later). It registers the folder, the
    **Keisho** icon appears on the home screen, and it gives the title `/data`.
-3. ROMs go in `/data/keisho/roms/`. Settings, saves and `keisho.log` are in
-   `/data/keisho/`.
+3. ROMs can stay on a USB drive (the first one, `/mnt/usb0`) or go in
+   `/data/keisho/roms/`: "Find my ROMs" (Square on the system wheel, or
+   Settings > Paths) searches both and sets each system's folder. Settings,
+   saves and `keisho.log` are in `/data/keisho/`.
 
 ## Controls
 

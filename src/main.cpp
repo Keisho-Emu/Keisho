@@ -1438,8 +1438,9 @@ int main(int argc, char** argv)
     const bool game_in_rom_dir = options.rom_path.empty() && !options.game.empty()
                                  && any_rom_dir;
 
-    // On Android, start in the picker even if folders are currently empty.
-#if defined(__ANDROID__)
+    // On Android and the PS5, start in the picker even if folders are
+    // currently empty: it offers to find the games from there.
+#if defined(__ANDROID__) || defined(__PROSPERO__)
     const bool will_show_picker = !launched_from_frontend
                                   && !options.list_games && options.boot_test == 0;
 #else
@@ -2085,6 +2086,20 @@ int main(int argc, char** argv)
         // backend; the render backend draws what it builds.
         osd::Gui gui;
         gui.set_config_path(config_path);
+        // Which board a set name is (its own entry, else a clone's parent),
+        // for the folder browser's counts and its search.
+        gui.set_set_classifier([&database](std::string_view stem) -> int {
+            const auto board_number = [](rom::Board b) {
+                return b == rom::Board::Model1 ? 1 : b == rom::Board::Model3 ? 3 : 2;
+            };
+            if (const rom::GameSpec* g = database.find(stem); g != nullptr && rom::board_implemented(g->board)) {
+                return board_number(g->board);
+            }
+            for (const rom::GameSpec& g : database.games()) {
+                if (g.parent == stem && rom::board_implemented(g.board)) return board_number(g.board);
+            }
+            return 0;
+        });
         gui.set_save_filter(to_save);
         gui.set_texture_backend(backend.get());
         gui.set_software_only(kSdlRendererOnly);

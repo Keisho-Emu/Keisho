@@ -1078,7 +1078,7 @@ void Gui::draw_menu(Config& config, const std::vector<std::string>& gpu_names, I
 
     // B on a pad goes back to the game, as Escape does; not while a button is
     // being bound, where B is a button like any other.
-    if (!m_popup_open && !capturing_input()
+    if (!m_popup_open && !capturing_input() && m_folder_closed_frame != ImGui::GetFrameCount()
         && ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, ImGuiInputFlags_None, ImGuiKeyOwner_Any)) {
         m_visible = false;
     }
@@ -1686,6 +1686,19 @@ void Gui::page_paths(ui::Kit& kit, Config& config)
     constexpr const char* bezel_about = nullptr;
 #else
     const char* bezel_about = tr("Fullscreen only.");
+#endif
+
+#if !defined(__ANDROID__)
+    kit.begin_group(tr("Your games"));
+    {
+        const std::array<const char*, 1> labels = {tr("Find my ROMs")};
+        kit.tip(tr("Looks through the USB drives and the console's storage for ROM sets and sets each system's folder."));
+        if (kit.actions(tr("Find my ROMs"), tr("Searches the USB drives and the console for your games."), labels, {},
+                        ui::Kit::Tone::Primary) == 0) {
+            open_folder_browser(DirPickerTarget::Model2RomDir, config.model2_rom_dir, true);
+        }
+    }
+    kit.end_group();
 #endif
 
     kit.begin_group("Model 1");
@@ -4760,9 +4773,22 @@ const char* Gui::dir_picker_target_name(DirPickerTarget target)
     return "unknown";
 }
 
+void Gui::open_rom_search()
+{
+    show();
+    m_page            = kPagePaths;
+    m_nav.focused_row = -1;
+    open_folder_browser(DirPickerTarget::Model2RomDir, {}, true);
+}
+
 void Gui::open_dir_picker(DirPickerTarget target, const std::string& initial)
 {
     namespace fs = std::filesystem;
+#if !defined(__ANDROID__)
+    // The console-style browser (gui_folders.cpp) everywhere but Android.
+    open_folder_browser(target, initial);
+    return;
+#endif
 
     m_dir_picker_target = target;
 
@@ -4951,6 +4977,10 @@ void Gui::refresh_dir_picker_entries()
 void Gui::draw_dir_picker_popup(Config& config)
 {
     namespace fs = std::filesystem;
+#if !defined(__ANDROID__)
+    draw_folder_browser(config);
+    return;
+#endif
 
     if (m_dir_picker_request_open) {
         m_dir_picker_request_open = false;

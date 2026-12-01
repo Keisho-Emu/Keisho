@@ -24,6 +24,7 @@
 
 #include <array>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -33,6 +34,7 @@ struct SDL_Window;
 namespace sm2::osd {
 
 class Scraper;
+struct FolderScan;
 
 /// ImGui overlay drawn on top of the emulator's output.
 ///
@@ -89,6 +91,9 @@ public:
     /// Where the Save button writes. Set to the path the config was loaded from
     /// so a saved file goes back to the same place (including a --config path).
     void set_config_path(std::string path) { m_config_path = std::move(path); }
+    /// Tells which board (1, 2 or 3, or 0 for none) a set name belongs to, so
+    /// the folder browser can count the games in a folder and find them.
+    void set_set_classifier(std::function<int(std::string_view)> board_of) { m_set_board = std::move(board_of); }
 
     /// What Save writes for the live settings (command-line values held back).
     void set_save_filter(std::function<Config(const Config&)> filter)
@@ -367,6 +372,20 @@ private:
 
     static const char* dir_picker_target_name(DirPickerTarget target);
     void open_dir_picker(DirPickerTarget target, const std::string& initial);
+    // The folder browser for a pad (gui_folders.cpp): drives as places, the
+    // folders of the current one, its ROM count, "Find my ROMs".
+    struct FolderPlace {
+        std::string   label;
+        std::string   path;
+        ui::Kit::Icon icon = ui::Kit::Icon::Folder;
+    };
+    [[nodiscard]] std::vector<FolderPlace> folder_places() const;
+    void open_folder_browser(DirPickerTarget target, const std::string& initial, bool search = false);
+    void folder_browser_list();
+    void start_rom_search();
+    void draw_folder_browser(Config& config);
+    /// The settings at Paths with "Find my ROMs" running (from the system wheel).
+    void open_rom_search();
 
     /// Re-lists the subdirectories of m_dir_picker_path.
     void refresh_dir_picker_entries();
@@ -502,6 +521,18 @@ private:
         bool        is_dir = true;
     };
     DirPickerTarget           m_dir_picker_target     = DirPickerTarget::None;
+    std::vector<FolderPlace>     m_fb_places;
+    std::vector<std::string>     m_fb_dirs;
+    std::array<int, 4>           m_fb_counts{};   ///< sets in the folder: unknown, Model 1, 2, 3
+    bool                         m_fb_unreadable = false;
+    int                          m_fb_column     = 1;  ///< 0: the places, 1: the folders
+    int                          m_fb_place      = 0;
+    int                          m_fb_row        = 0;
+    int                          m_fb_first      = 0;  ///< the first row shown
+    std::shared_ptr<FolderScan>  m_fb_scan;
+    bool                         m_fb_results    = false;
+    int                          m_folder_closed_frame = -1;
+    std::function<int(std::string_view)> m_set_board;  ///< a set's board, 1 to 3, or 0
     std::string               m_dir_picker_path;       ///< editable path field
     std::vector<DirEntry>     m_dir_picker_entries;    ///< immediate subdirectories & .zip/.7z files
     bool                      m_dir_picker_unreadable  = false;
