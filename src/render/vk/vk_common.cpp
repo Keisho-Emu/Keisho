@@ -110,14 +110,6 @@ bool load_device_functions(VkDevice device)
     ok = load(f.cmd_pipeline_barrier2, "vkCmdPipelineBarrier2", "vkCmdPipelineBarrier2KHR") && ok;
     ok = load(f.cmd_write_timestamp2, "vkCmdWriteTimestamp2", "vkCmdWriteTimestamp2KHR") && ok;
     ok = load(f.queue_submit2, "vkQueueSubmit2", "vkQueueSubmit2KHR") && ok;
-    ok = load(f.cmd_set_depth_test_enable, "vkCmdSetDepthTestEnable",
-              "vkCmdSetDepthTestEnableEXT") && ok;
-    ok = load(f.cmd_set_depth_write_enable, "vkCmdSetDepthWriteEnable",
-              "vkCmdSetDepthWriteEnableEXT") && ok;
-    ok = load(f.cmd_set_depth_compare_op, "vkCmdSetDepthCompareOp",
-              "vkCmdSetDepthCompareOpEXT") && ok;
-    ok = load(f.cmd_set_stencil_test_enable, "vkCmdSetStencilTestEnable",
-              "vkCmdSetStencilTestEnableEXT") && ok;
     return ok;
 }
 

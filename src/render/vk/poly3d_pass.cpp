@@ -211,13 +211,13 @@ void Poly3DPass::shutdown()
         m_decoded_sampler = VK_NULL_HANDLE;
     }
 
-    if (m_polygon_pipeline != VK_NULL_HANDLE) {
-        vkDestroyPipeline(device, m_polygon_pipeline, nullptr);
-        m_polygon_pipeline = VK_NULL_HANDLE;
-    }
-    if (m_polygon_pipeline_early != VK_NULL_HANDLE) {
-        vkDestroyPipeline(device, m_polygon_pipeline_early, nullptr);
-        m_polygon_pipeline_early = VK_NULL_HANDLE;
+    for (auto& variants : m_polygon_pipelines) {
+        for (VkPipeline& pipeline : variants) {
+            if (pipeline != VK_NULL_HANDLE) {
+                vkDestroyPipeline(device, pipeline, nullptr);
+                pipeline = VK_NULL_HANDLE;
+            }
+        }
     }
     if (m_polygon_layout != VK_NULL_HANDLE) {
         vkDestroyPipelineLayout(device, m_polygon_layout, nullptr);
@@ -538,14 +538,28 @@ bool Poly3DPass::create_polygon_pipelines()
     layout.pPushConstantRanges    = &range;
     SM2_VK_TRY(vkCreatePipelineLayout(device, &layout, nullptr, &m_polygon_layout));
 
-    return create_polygon_pipeline(shaders::kPolygonFrag, shaders::kPolygonFragWordCount,
-                                   &m_polygon_pipeline)
-        && create_polygon_pipeline(shaders::kPolygonFragEarly,
-                                   shaders::kPolygonFragEarlyWordCount,
-                                   &m_polygon_pipeline_early);
+    for (const MaskMode mode : {MaskMode::Mask, MaskMode::MaskOrdered, MaskMode::Blended}) {
+        // The other two need depth beside the stencil; see blending().
+        if (mode != MaskMode::Mask && !m_stencil_has_depth) {
+            continue;
+        }
+        auto& [plain, early] = m_polygon_pipelines[static_cast<usize>(mode)];
+        if (!create_polygon_pipeline(mode, shaders::kPolygonFrag, shaders::kPolygonFragWordCount,
+                                     &plain)) {
+            return false;
+        }
+        // Blended batches are never early.
+        if (mode != MaskMode::Blended
+            && !create_polygon_pipeline(mode, shaders::kPolygonFragEarly,
+                                        shaders::kPolygonFragEarlyWordCount, &early)) {
+            return false;
+        }
+    }
+    return true;
 }
 
-bool Poly3DPass::create_polygon_pipeline(const u32*  fragment_code,
+bool Poly3DPass::create_polygon_pipeline(MaskMode    mode,
+                                         const u32*  fragment_code,
                                          u32         fragment_word_count,
                                          VkPipeline* out_pipeline)
 {
@@ -633,9 +647,12 @@ bool Poly3DPass::create_polygon_pipeline(const u32*  fragment_code,
 
     VkPipelineDepthStencilStateCreateInfo depth_stencil{};
     depth_stencil.sType             = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
-    depth_stencil.depthTestEnable   = VK_FALSE;
-    depth_stencil.depthWriteEnable  = VK_FALSE;
-    depth_stencil.stencilTestEnable = VK_TRUE;
+    // Writing depth needs the test on, so recording the order always passes.
+    depth_stencil.depthTestEnable   = mode != MaskMode::Mask ? VK_TRUE : VK_FALSE;
+    depth_stencil.depthWriteEnable  = mode == MaskMode::MaskOrdered ? VK_TRUE : VK_FALSE;
+    depth_stencil.depthCompareOp =
+        mode == MaskMode::Blended ? VK_COMPARE_OP_LESS : VK_COMPARE_OP_ALWAYS;
+    depth_stencil.stencilTestEnable = mode != MaskMode::Blended ? VK_TRUE : VK_FALSE;
     depth_stencil.front             = stencil;
     depth_stencil.back              = stencil;
 
@@ -658,12 +675,7 @@ bool Poly3DPass::create_polygon_pipeline(const u32*  fragment_code,
     blend_state.attachmentCount = 1;
     blend_state.pAttachments    = &attachment;
 
-    // Depth and stencil testing are dynamic so the blended translucency pass
-    // can swap the fill mask for a depth test without pipelines of its own.
-    const VkDynamicState dynamic_states[] = {
-        VK_DYNAMIC_STATE_VIEWPORT,           VK_DYNAMIC_STATE_SCISSOR,
-        VK_DYNAMIC_STATE_DEPTH_TEST_ENABLE,  VK_DYNAMIC_STATE_DEPTH_WRITE_ENABLE,
-        VK_DYNAMIC_STATE_DEPTH_COMPARE_OP,   VK_DYNAMIC_STATE_STENCIL_TEST_ENABLE};
+    const VkDynamicState dynamic_states[] = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR};
     VkPipelineDynamicStateCreateInfo dynamic_state{};
     dynamic_state.sType             = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO;
     dynamic_state.dynamicStateCount = static_cast<u32>(std::size(dynamic_states));
@@ -1134,27 +1146,16 @@ void Poly3DPass::draw_polygons()
 
         // Everything but the blended pass keeps the fill mask; with blending
         // on it also records its draw order as depth for that pass to test.
-        const VkBool32 ordered = blending() ? VK_TRUE : VK_FALSE;
-        device_functions().cmd_set_depth_test_enable(cmd, ordered);
-        device_functions().cmd_set_depth_write_enable(cmd, ordered);
-        device_functions().cmd_set_depth_compare_op(cmd, VK_COMPARE_OP_ALWAYS);
-        device_functions().cmd_set_stencil_test_enable(cmd, VK_TRUE);
+        const MaskMode opaque = blending() ? MaskMode::MaskOrdered : MaskMode::Mask;
 
-        VkPipeline bound   = VK_NULL_HANDLE;
-        bool       blended = false;
+        VkPipeline bound = VK_NULL_HANDLE;
         for (const render::Batch& batch : m_frame_geometry.batches) {
             if (batch.vertex_count == 0) {
                 continue;
             }
-            if (batch.blended && !blended) {
-                blended = true;
-                device_functions().cmd_set_depth_test_enable(cmd, VK_TRUE);
-                device_functions().cmd_set_depth_write_enable(cmd, VK_FALSE);
-                device_functions().cmd_set_depth_compare_op(cmd, VK_COMPARE_OP_LESS);
-                device_functions().cmd_set_stencil_test_enable(cmd, VK_FALSE);
-            }
+            const MaskMode   mode   = batch.blended ? MaskMode::Blended : opaque;
             const VkPipeline wanted =
-                batch.early ? m_polygon_pipeline_early : m_polygon_pipeline;
+                m_polygon_pipelines[static_cast<usize>(mode)][batch.early ? 1 : 0];
             if (wanted != bound) {
                 vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, wanted);
                 bound = wanted;

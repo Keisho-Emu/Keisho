@@ -76,10 +76,6 @@ struct DeviceFunctions {
     PFN_vkCmdPipelineBarrier2       cmd_pipeline_barrier2       = nullptr;
     PFN_vkCmdWriteTimestamp2        cmd_write_timestamp2        = nullptr;
     PFN_vkQueueSubmit2              queue_submit2               = nullptr;
-    PFN_vkCmdSetDepthTestEnable     cmd_set_depth_test_enable   = nullptr;
-    PFN_vkCmdSetDepthWriteEnable    cmd_set_depth_write_enable  = nullptr;
-    PFN_vkCmdSetDepthCompareOp      cmd_set_depth_compare_op    = nullptr;
-    PFN_vkCmdSetStencilTestEnable   cmd_set_stencil_test_enable = nullptr;
 };
 
 /// Fill the table for `device`; false if any entry point is missing.
