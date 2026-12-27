@@ -139,8 +139,8 @@ void TextureSheets::submit(const hw::model3::VideoFrame& frame)
         return;  // no texture RAM attached yet
     }
 
-    // A skipped frame's uploads were never seen.
-    const bool skipped = m_last_frame != 0 && frame.frame_number != m_last_frame + 1;
+    // The uploads of a frame this renderer did not get were never seen.
+    const bool skipped = frame.frame_number != m_last_frame + 1;
     m_last_frame       = frame.frame_number;
     if (frame.texture_reset || skipped) {
         std::memcpy(m_texels.data(), ram.data(), m_texels.size() * sizeof(u16));

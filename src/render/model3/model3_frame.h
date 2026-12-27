@@ -59,6 +59,13 @@ public:
 
     void reset();
 
+    /// Queue every texture again, for a new and empty GPU texture bank.
+    void invalidate_textures()
+    {
+        wait();
+        m_textures.invalidate();
+    }
+
     void submit(const hw::model3::VideoFrame& frame, bool encode_depth);
 
     // The frame must stay intact until wait() returns.
