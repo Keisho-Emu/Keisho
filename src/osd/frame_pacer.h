@@ -64,8 +64,8 @@ public:
 private:
     void account_for_frame();
 
-    /// Sync nudge clamp: 0.5 %, well below an audible pitch shift.
-    static constexpr double kMaxSyncFraction = 0.005;
+    /// Sync nudge clamp: 2 %, enough to refill the audio queue after a stall.
+    static constexpr double kMaxSyncFraction = 0.02;
 
     u64    m_period_ns    = 0;
     u64    m_next_ns      = 0;
