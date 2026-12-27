@@ -507,18 +507,21 @@ uint composite(uint category, uint dx, uint dy)
     return category == 0u ? below : above;
 }
 
+/// Wider than a letter, as text scrolls through the edge too (Daytona's START!!).
+const uint kBarReach = 64u;
+
 /// The front layers' colour at the screen's edge on row `dy` if the row is one
-/// colour for the first few pixels in, else 0.
-uint solidEdge(bool left, uint dy)
+/// colour for `reach` pixels in, else 0.
+uint solidEdge(bool left, uint dy, uint reach)
 {
     uint edge   = left ? 0u : kScreenWidth - 1u;
     uint colour = composite(1u, edge, dy);
     if ((colour >> 24u) == 0u) {
         return 0u;
     }
-    const uint kInward[3] = uint[3](2u, 4u, 6u);
-    for (uint i = 0u; i < 3u; ++i) {
-        if (composite(1u, left ? kInward[i] : edge - kInward[i], dy) != colour) {
+    // An odd step, so a stippled panel does not pass for a solid one.
+    for (uint inward = 3u; inward < reach; inward += 3u) {
+        if (composite(1u, left ? inward : edge - inward, dy) != colour) {
             return 0u;
         }
     }
@@ -531,7 +534,7 @@ uint solidEdge(bool left, uint dy)
 /// textured row (brushed metal, a gradient) is not.
 uint aboveSide(bool left, uint dy)
 {
-    uint colour = solidEdge(left, dy);
+    uint colour = solidEdge(left, dy, kBarReach);
     if (colour == 0u) {
         return 0u;
     }
@@ -539,7 +542,7 @@ uint aboveSide(bool left, uint dy)
     for (int step = -2; step <= 2; ++step) {
         int row = int(dy) + step;
         if (step != 0 && row >= 0 && row < int(kScreenHeight)
-            && solidEdge(left, uint(row)) == colour) {
+            && solidEdge(left, uint(row), 8u) == colour) {
             ++same;
         }
     }
