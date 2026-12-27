@@ -59,9 +59,14 @@ layout(std430, set = 0, binding = 1) readonly buffer CharRam { uint uCharRam[]; 
 /// Model2Video::m_pens: 0x1000 premultiplied RGBA8 entries, one per uint.
 layout(std430, set = 0, binding = 2) readonly buffer Pens { uint uPens[]; };
 
-/// below and above, one packed RGBA8 pixel per uint, row-major.
+/// below and above: textures in GL, one packed RGBA8 pixel per uint in Vulkan.
+#ifdef SM2_TARGET_GL
+layout(binding = 0, rgba8) writeonly uniform image2D uBelow;
+layout(binding = 1, rgba8) writeonly uniform image2D uAbove;
+#else
 layout(std430, set = 0, binding = 3) writeonly buffer Below { uint uBelow[]; };
 layout(std430, set = 0, binding = 4) writeonly buffer Above { uint uAbove[]; };
+#endif
 
 #ifdef SM2_TARGET_GL
 layout(binding = 0) uniform Push {
@@ -546,6 +551,34 @@ uint aboveSide(bool left, uint dy)
     return same >= 2u ? colour : 0u;
 }
 
+#ifdef SM2_TARGET_GL
+/// The pipeline expects the top of the image at high V.
+ivec2 surfaceTexel(uint ox, uint dy)
+{
+    return ivec2(int(ox), int(kScreenHeight - 1u - dy));
+}
+
+void storeBelow(uint ox, uint dy, uint rgba)
+{
+    imageStore(uBelow, surfaceTexel(ox, dy), unpackUnorm4x8(rgba));
+}
+
+void storeAbove(uint ox, uint dy, uint rgba)
+{
+    imageStore(uAbove, surfaceTexel(ox, dy), unpackUnorm4x8(rgba));
+}
+#else
+void storeBelow(uint ox, uint dy, uint rgba)
+{
+    uBelow[dy * pc.width + ox] = rgba;
+}
+
+void storeAbove(uint ox, uint dy, uint rgba)
+{
+    uAbove[dy * pc.width + ox] = rgba;
+}
+#endif
+
 void main()
 {
     uint ox = gl_GlobalInvocationID.x;
@@ -560,13 +593,6 @@ void main()
     bool onScreen = sx >= 0 && sx < int(kScreenWidth);
     uint dx       = mirrorOf(sx);
 
-    // GL's PBO upload puts buffer row 0 at V=0, but the pipeline expects the
-    // top of the image at high V, so flip rows here rather than on the CPU.
-#ifdef SM2_TARGET_GL
-    uint index = (kScreenHeight - 1u - dy) * pc.width + ox;
-#else
-    uint index = dy * pc.width + ox;
-#endif
     // Without 3D to widen, the side columns are plain black bars.
     const uint kOpaqueBlack = 0xff000000u;
     uint mode        = pc.wideBelow & 0xffu;
@@ -581,8 +607,8 @@ void main()
         } else {
             compositeLayers(dx, dy, below, above);
         }
-        uBelow[index] = below;
-        uAbove[index] = above;
+        storeBelow(ox, dy, below);
+        storeAbove(ox, dy, above);
     } else {
         uint below = kOpaqueBlack;
         if (mode != 0u) {
@@ -592,8 +618,8 @@ void main()
                 below = kOpaqueBlack;
             }
         }
-        uBelow[index] = below;
-        uAbove[index] = mode != 0u && spreadMask == 0u ? aboveSide(sx < 0, dy) : 0u;
+        storeBelow(ox, dy, below);
+        storeAbove(ox, dy, mode != 0u && spreadMask == 0u ? aboveSide(sx < 0, dy) : 0u);
     }
 
     // The spread HUD. An output column can show screen column ox (the left
@@ -623,10 +649,10 @@ void main()
                     : (right.x | right.y) != 0u   ? right
                                                   : middle;
         if (shown.x != 0u) {
-            uBelow[index] = shown.x;
+            storeBelow(ox, dy, shown.x);
         }
         if (shown.y != 0u) {
-            uAbove[index] = shown.y;
+            storeAbove(ox, dy, shown.y);
         }
     }
 }

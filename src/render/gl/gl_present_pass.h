@@ -50,6 +50,9 @@ public:
     /// draw into. Binds m_fbo; the caller's own draw calls follow.
     void begin_frame();
 
+    /// Saves a tiled GPU writing them out. Call while begin_frame()'s target is bound.
+    void discard_depth_stencil();
+
     /// The texture begin_frame() bound, for reading back a capture.
     [[nodiscard]] u32 native_texture() const { return m_native_texture; }
 

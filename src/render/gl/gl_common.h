@@ -137,6 +137,7 @@ extern PFNGLUNIFORMBLOCKBINDINGPROC     UniformBlockBinding;
 extern PFNGLGETUNIFORMBLOCKINDEXPROC    GetUniformBlockIndex;
 extern PFNGLDISPATCHCOMPUTEPROC         DispatchCompute;  ///< optional, as BindImageTexture
 extern PFNGLMEMORYBARRIERPROC           MemoryBarrier;    ///< optional, as BindImageTexture
+extern PFNGLINVALIDATEFRAMEBUFFERPROC   InvalidateFramebuffer;  ///< null where unsupported
 extern SM2_PFNGLDRAWARRAYSPROC          DrawArrays;
 extern SM2_PFNGLENABLEPROC              Enable;
 extern SM2_PFNGLDISABLEPROC             Disable;
@@ -175,7 +176,7 @@ extern PFNGLUNIFORM1IPROC               Uniform1i;
 
 /// Resolved by resolve_buffer_storage(), not load_gl_functions(). Null when
 /// the extension is absent; create_persistent_buffer() falls back to
-/// BufferSubData.
+/// BufferData.
 extern PFNGLBUFFERSTORAGEPROC           BufferStorage;
 // clang-format on
 
@@ -244,15 +245,14 @@ void set_version_directive(const char* directive);
 [[nodiscard]] u32 compile_compute_program(const char* compute_source);
 
 /// A GL buffer, persistently mapped where GL_ARB_buffer_storage allows, else
-/// updated through BufferSubData.
+/// given new storage on every write.
 struct PersistentBuffer {
     u32   handle = 0;
     void* mapped = nullptr;  ///< null if this buffer is not persistently mapped.
     usize size   = 0;
     u32   target = 0;  ///< GL_SHADER_STORAGE_BUFFER, GL_ARRAY_BUFFER, ...
 
-    /// Write the whole buffer. Uses the mapped pointer directly when one
-    /// exists; otherwise a single BufferSubData covering the whole range.
+    /// Replace the contents. Unmapped, the buffer is then only `bytes` long.
     void write(const void* data, usize bytes) const;
 };
 

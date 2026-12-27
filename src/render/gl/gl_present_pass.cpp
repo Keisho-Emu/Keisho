@@ -148,6 +148,15 @@ void PresentPass::begin_frame()
     Viewport(0, 0, static_cast<GLsizei>(width()), static_cast<GLsizei>(height()));
 }
 
+void PresentPass::discard_depth_stencil()
+{
+    if (InvalidateFramebuffer == nullptr) {
+        return;
+    }
+    const GLenum attachment = GL_DEPTH_STENCIL_ATTACHMENT;
+    InvalidateFramebuffer(GL_FRAMEBUFFER, 1, &attachment);
+}
+
 void PresentPass::upload_from_host(std::span<const u32> pixels)
 {
     if (pixels.size() < static_cast<usize>(m_native_width) * kHeight) {
@@ -203,7 +212,7 @@ void PresentPass::present(u32 window_width, u32 window_height)
 
     UseProgram(m_program);
     BindBuffer(GL_UNIFORM_BUFFER, m_push_ubo);
-    BufferSubData(GL_UNIFORM_BUFFER, 0, static_cast<GLsizeiptr>(sizeof(push)), &push);
+    BufferData(GL_UNIFORM_BUFFER, static_cast<GLsizeiptr>(sizeof(push)), &push, GL_STREAM_DRAW);
     BindBufferBase(GL_UNIFORM_BUFFER, 1, m_push_ubo);
 
     Disable(GL_BLEND);

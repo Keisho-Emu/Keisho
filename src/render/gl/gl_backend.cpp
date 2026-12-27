@@ -232,6 +232,7 @@ void GlBackend::composite_native_frame(u32 background_rgba, bool skip_3d)
         m_polygons.draw_polygons();
     }
     m_tilemaps.draw_above();
+    m_present.discard_depth_stencil();
 }
 
 void GlBackend::submit_native_frame(std::span<const u32> pixels)
