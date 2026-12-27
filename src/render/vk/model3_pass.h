@@ -25,6 +25,11 @@
 #include "render/vk/vk_common.h"
 
 #include <array>
+#include <atomic>
+#include <condition_variable>
+#include <deque>
+#include <mutex>
+#include <thread>
 #include <vector>
 
 using VmaAllocation = struct VmaAllocation_T*;
@@ -116,7 +121,23 @@ private:
     [[nodiscard]] bool create_resources();
     [[nodiscard]] bool create_descriptors();
     [[nodiscard]] bool create_pipelines();
+    /// A generic pipeline draws every variant, but slower; it only keeps the replaced bit.
+    struct R3DKey {
+        int  layer       = 0;
+        bool layered     = false;
+        u32  variant     = 0;
+        bool float_depth = false;
+        bool aniso       = false;
+        bool generic     = false;
+        [[nodiscard]] usize slot() const;
+    };
+    /// The generic pipeline until the specialised one, requested here, is ready.
     [[nodiscard]] VkPipeline r3d_pipeline(int layer, bool layered, u32 variant, bool float_depth);
+    [[nodiscard]] VkPipeline generic_pipeline(R3DKey key);
+    [[nodiscard]] bool       make_generic_pipelines(bool replaced);
+    [[nodiscard]] VkPipeline make_r3d_pipeline(const R3DKey& key);
+    void compile_worker();
+    void stop_compiler();
     [[nodiscard]] VkPipeline make_pipeline(VkShaderModule vs, VkShaderModule fs, VkPipelineLayout layout,
                                            std::span<const VkFormat> colour_formats, VkFormat depth_format,
                                            bool vertex_input, bool blend, int depth_mode, bool layered,
@@ -195,9 +216,16 @@ private:
     VkDescriptorSet       m_trans_set         = VK_NULL_HANDLE;
     std::array<std::array<VkDescriptorSet, 2>, 2> m_layer_sets{};  // [layer][nearest, linear]
 
-    // [layer 0 colour, 1 trans1, 2 trans2][layered]
-    // [layer][layered][variant], created on first use.
-    std::array<VkPipeline, 2 * 2 * 3 * 2 * model3::kR3DVariantCount> m_r3d_pipelines{};
+    // By R3DKey::slot(); layer is 0 colour, 1 trans1, 2 trans2.
+    static constexpr usize kR3DSlots = 2 * 2 * 3 * 2 * model3::kR3DVariantCount;
+    std::array<std::atomic<VkPipeline>, kR3DSlots> m_r3d_pipelines{};
+    std::array<VkPipeline, kR3DSlots / model3::kR3DVariantCount * 2> m_generic_pipelines{};
+    std::vector<bool>       m_r3d_requested;
+    std::thread             m_compiler;
+    std::mutex              m_compile_mutex;
+    std::condition_variable m_compile_cv;
+    std::deque<R3DKey>      m_compile_queue;
+    bool                    m_compile_quit = false;
     VkShaderModule m_r3d_vs = VK_NULL_HANDLE;
     VkShaderModule m_r3d_fs = VK_NULL_HANDLE;
     VkShaderModule m_r3d_fs_float = VK_NULL_HANDLE;

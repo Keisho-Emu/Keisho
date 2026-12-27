@@ -30,6 +30,7 @@
 #include "shaders/model3_r3d_vert.h"
 #include "shaders/model3_scroll_fog_frag.h"
 
+#include <SDL3/SDL_thread.h>
 #include <vk_mem_alloc.h>
 
 #include <algorithm>
@@ -259,6 +260,7 @@ void Model3Pass::shutdown(bool keep_atlas)
         return;
     }
     const VkDevice device = m_context->device();
+    stop_compiler();
     vkDeviceWaitIdle(device);
     if (!keep_atlas) {
         destroy_image(m_atlas.image);
@@ -266,7 +268,10 @@ void Model3Pass::shutdown(bool keep_atlas)
         m_atlas = Atlas{};
     }
 
-    for (VkPipeline& p : m_r3d_pipelines) {
+    for (auto& slot : m_r3d_pipelines) {
+        if (const VkPipeline p = slot.exchange(VK_NULL_HANDLE); p != VK_NULL_HANDLE) vkDestroyPipeline(device, p, nullptr);
+    }
+    for (VkPipeline& p : m_generic_pipelines) {
         if (p != VK_NULL_HANDLE) vkDestroyPipeline(device, p, nullptr);
         p = VK_NULL_HANDLE;
     }
@@ -706,9 +711,8 @@ bool Model3Pass::create_pipelines()
     m_trans_pipeline = make_pipeline(mods.m[2], mods.m[5], m_two_tex_pl_layout, native, VK_FORMAT_UNDEFINED, false, true, 0, false);
     m_layer_pipeline = make_pipeline(mods.m[2], mods.m[6], m_layer_layout, native, VK_FORMAT_UNDEFINED, false, true, 0, false);
 
-    // The textured, lit colour pipeline nearly every game starts with; the
-    // other R3D variants are created on first use.
-    if (r3d_pipeline(0, false, 0x11, false) == VK_NULL_HANDLE) {
+    m_r3d_requested.assign(kR3DSlots, false);
+    if (!make_generic_pipelines(false) || (m_atlas.live && !make_generic_pipelines(true))) {
         return false;
     }
     return m_fog_pipeline != VK_NULL_HANDLE && m_layer_fog_pipelines[0] != VK_NULL_HANDLE
@@ -717,25 +721,107 @@ bool Model3Pass::create_pipelines()
            && m_layer_pipeline != VK_NULL_HANDLE;
 }
 
+// The specialised pipelines follow as draws ask for them.
+bool Model3Pass::make_generic_pipelines(bool replaced)
+{
+    for (int layer = 0; layer < 3; layer++) {
+        for (const bool layered : {false, true}) {
+            for (const bool float_depth : {false, true}) {
+                // Stencil draws never use the depth-only format.
+                if (float_depth && (layered || m_float_depth_format == VK_FORMAT_UNDEFINED)) {
+                    continue;
+                }
+                if (generic_pipeline({layer, layered, replaced ? kR3DVariantReplaced : 0u, float_depth, m_aniso_taps > 1, true})
+                    == VK_NULL_HANDLE) {
+                    return false;
+                }
+            }
+        }
+    }
+    return true;
+}
+
+usize Model3Pass::R3DKey::slot() const
+{
+    const usize set = ((static_cast<usize>(aniso ? 1 : 0) * 2 + static_cast<usize>(float_depth ? 1 : 0)) * 3
+                       + static_cast<usize>(layer)) * 2 + (layered ? 1 : 0);
+    return generic ? set * 2 + ((variant & kR3DVariantReplaced) != 0 ? 1 : 0) : set * kR3DVariantCount + variant;
+}
+
 VkPipeline Model3Pass::r3d_pipeline(int layer, bool layered, u32 variant, bool float_depth)
 {
-    const bool  aniso = m_aniso_taps > 1;
-    const usize slot =
-        (((static_cast<usize>(aniso ? 1 : 0) * 2 + static_cast<usize>(float_depth ? 1 : 0)) * 3 + static_cast<usize>(layer)) * 2
-         + (layered ? 1 : 0)) * kR3DVariantCount
-        + variant;
-    VkPipeline& pipeline = m_r3d_pipelines[slot];
-    if (pipeline != VK_NULL_HANDLE) {
-        return pipeline;
+    const R3DKey key{layer, layered, variant, float_depth, m_aniso_taps > 1, false};
+    const usize  slot = key.slot();
+    if (const VkPipeline ready = m_r3d_pipelines[slot].load(std::memory_order_acquire); ready != VK_NULL_HANDLE) {
+        return ready;
     }
-    VkBool32                 values[8];
-    VkSpecializationMapEntry entries[8];
-    for (u32 i = 0; i < 8; i++) {
-        values[i]  = i < 7 ? (variant >> i) & 1u : aniso;
+    if (!m_r3d_requested[slot]) {
+        m_r3d_requested[slot] = true;
+        if (!m_compiler.joinable()) {
+            m_compiler = std::thread([this] { compile_worker(); });
+        }
+        {
+            const std::lock_guard<std::mutex> lock(m_compile_mutex);
+            m_compile_queue.push_back(key);
+        }
+        m_compile_cv.notify_one();
+    }
+    return generic_pipeline(key);
+}
+
+VkPipeline Model3Pass::generic_pipeline(R3DKey key)
+{
+    key.generic          = true;
+    VkPipeline& pipeline = m_generic_pipelines[key.slot()];
+    if (pipeline == VK_NULL_HANDLE) {
+        pipeline = make_r3d_pipeline(key);
+    }
+    return pipeline;
+}
+
+void Model3Pass::compile_worker()
+{
+    (void)SDL_SetCurrentThreadPriority(SDL_THREAD_PRIORITY_LOW);
+    std::unique_lock<std::mutex> lock(m_compile_mutex);
+    for (;;) {
+        m_compile_cv.wait(lock, [this] { return m_compile_quit || !m_compile_queue.empty(); });
+        if (m_compile_quit) {
+            return;
+        }
+        const R3DKey key = m_compile_queue.front();
+        m_compile_queue.pop_front();
+        lock.unlock();
+        m_r3d_pipelines[key.slot()].store(make_r3d_pipeline(key), std::memory_order_release);
+        lock.lock();
+    }
+}
+
+void Model3Pass::stop_compiler()
+{
+    if (!m_compiler.joinable()) {
+        return;
+    }
+    {
+        const std::lock_guard<std::mutex> lock(m_compile_mutex);
+        m_compile_quit = true;
+        m_compile_queue.clear();
+    }
+    m_compile_cv.notify_one();
+    m_compiler.join();
+    m_compile_quit = false;
+}
+
+VkPipeline Model3Pass::make_r3d_pipeline(const R3DKey& key)
+{
+    constexpr u32            kConstants = 9;
+    VkBool32                 values[kConstants];
+    VkSpecializationMapEntry entries[kConstants];
+    for (u32 i = 0; i < kConstants; i++) {
+        values[i]  = i < 7 ? (key.variant >> i) & 1u : i == 7 ? key.aniso : key.generic;
         entries[i] = {i, i * static_cast<u32>(sizeof(VkBool32)), sizeof(VkBool32)};
     }
     VkSpecializationInfo spec{};
-    spec.mapEntryCount = 8;
+    spec.mapEntryCount = kConstants;
     spec.pMapEntries   = entries;
     spec.dataSize      = sizeof(values);
     spec.pData         = values;
@@ -745,13 +831,12 @@ VkPipeline Model3Pass::r3d_pipeline(int layer, bool layered, u32 variant, bool f
     const VkFormat colour_pass[4] = {kColourFormat, kColourFormat, kColourFormat, kLosFormat};
     const VkFormat trans1_pass[4] = {VK_FORMAT_UNDEFINED, kColourFormat, VK_FORMAT_UNDEFINED, VK_FORMAT_UNDEFINED};
     const VkFormat trans2_pass[4] = {VK_FORMAT_UNDEFINED, VK_FORMAT_UNDEFINED, kColourFormat, VK_FORMAT_UNDEFINED};
-    const std::span<const VkFormat> formats = layer == 0 ? std::span<const VkFormat>(colour_pass)
-                                              : layer == 1 ? std::span<const VkFormat>(trans1_pass)
-                                                           : std::span<const VkFormat>(trans2_pass);
-    pipeline = make_pipeline(m_r3d_vs, float_depth ? m_r3d_fs_float : m_r3d_fs, m_r3d_layout, formats,
-                             float_depth ? m_float_depth_format : m_depth_format, true, false,
-                             layer == 0 ? 1 : 2, layered, &spec);
-    return pipeline;
+    const std::span<const VkFormat> formats = key.layer == 0 ? std::span<const VkFormat>(colour_pass)
+                                              : key.layer == 1 ? std::span<const VkFormat>(trans1_pass)
+                                                               : std::span<const VkFormat>(trans2_pass);
+    return make_pipeline(m_r3d_vs, key.float_depth ? m_r3d_fs_float : m_r3d_fs, m_r3d_layout, formats,
+                         key.float_depth ? m_float_depth_format : m_depth_format, true, false,
+                         key.layer == 0 ? 1 : 2, key.layered, &spec);
 }
 
 void Model3Pass::update_frame_sets(BuildSlot& f)
@@ -828,6 +913,9 @@ void Model3Pass::sync_atlas(VkCommandBuffer cmd)
         }
         m_atlas.generation = generation;
         m_atlas.live       = have_pixels;
+        if (have_pixels) {
+            (void)make_generic_pipelines(true);
+        }
         m_atlas.bound      = false;
 
         const VkImage image = m_atlas.image.image;
