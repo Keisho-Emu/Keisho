@@ -28,6 +28,7 @@
 
 #include "core/archive.h"
 #include "core/log.h"
+#include "hw/bel_gun_calibration.h"
 #include "hw/save_state_io.h"
 
 #include <algorithm>
@@ -563,6 +564,12 @@ void Model2C::run_frame()
 
     m_frame_start += kCyclesPerFrame;
     ++m_frames;
+
+    // Only Behind Enemy Lines has a missile button.
+    if (m_game.gun_missile
+        && seed_bel_gun_calibration({reinterpret_cast<u8*>(m_work_ram.data()), m_work_ram.size()})) {
+        SM2_INFO("bel: the gun has no calibration; using a full-range one");
+    }
 
     m_in_frame = false;
 }

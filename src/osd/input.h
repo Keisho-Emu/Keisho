@@ -180,7 +180,10 @@ public:
     [[nodiscard]] usize pad_count() const { return m_pads.size(); }
 
     /// True when any physical gamepad or wheel is connected.
-    [[nodiscard]] bool has_controller() const { return !m_pads.empty() || m_wheel.handle != nullptr; }
+    [[nodiscard]] bool has_controller() const
+    {
+        return !m_pads.empty() || (m_wheel.handle != nullptr && !m_wheel.guessed);
+    }
 
     /// The lowest-numbered wheel button currently held, or -1 if none. The
     /// button-binding UI polls this to capture "press the button for X".
@@ -305,6 +308,9 @@ public:
     }
 
     void set_pad_aim_centred(bool centred) { m_pad_aim_centred = centred; }
+
+    /// Player 1's gun follows their gamepad, not the mouse, while one is connected.
+    void set_pad_aim_player1(bool enabled) { m_pad_aim_player1 = enabled; }
 
     /// Light-gun stick aiming speed/response in percent (25..300), pushed each frame.
     void set_pad_aim_sensitivity(u32 percent)
@@ -458,6 +464,10 @@ private:
     struct Wheel {
         SDL_Joystick*  handle  = nullptr;
         SDL_JoystickID id      = 0;
+        /// Taken for a wheel only because nothing else claimed the device, and not
+        /// used as one yet. Android lists sensors and the like as joysticks too, so
+        /// until then it must not take the driving controls from a pad.
+        bool           guessed = false;
         /// Force feedback, or null if the wheel has none. The constant force is
         /// set each frame from the game's drive-board command (drivers ignore
         /// FF_SPRING); the sine effect, where supported, carries the rumble.
@@ -509,6 +519,18 @@ private:
 
     void add_gamepad(SDL_JoystickID id);
     void remove_gamepad(SDL_JoystickID id);
+
+    /// Close devices that are gone but whose REMOVED event is still queued. SDL's
+    /// Android poll adds new ids before it removes old ones, so a built-in pad that
+    /// re-enumerates would find its own dead entry holding its player slot.
+    void drop_disconnected();
+
+    /// Whether the open wheel, if any, has the driving controls: a guessed one
+    /// leaves them to player one's pad.
+    [[nodiscard]] bool wheel_drives() const;
+
+    /// Accept a guessed wheel as a real one once it is turned or a button is pressed.
+    void confirm_wheel(const SDL_Event& event);
 
     /// Open `id` as a wheel if it looks like one and no wheel is open yet.
     void add_wheel(SDL_JoystickID id);
@@ -624,6 +646,7 @@ private:
     static constexpr usize kMaxGuns = 8;
     bool                             m_recoil_enabled     = true;
     bool                             m_pad_aim_centred    = false;
+    bool                             m_pad_aim_player1    = false;
     float                            m_pad_aim_sensitivity = 1.0f;
     u32                              m_recoil_strength    = 60;
 

@@ -204,8 +204,10 @@ bool is_wheel_typed(SDL_JoystickID id)
     return SDL_GetJoystickTypeForID(id) == SDL_JOYSTICK_TYPE_WHEEL;
 }
 
-/// Light guns also expose a joystick interface, its axes the aim.
-bool is_gun_named(SDL_JoystickID id)
+/// Devices whose joystick interface is no wheel: light guns, its axes the aim, and
+/// mice. The AYN Odin 3's virtual mouse reports a corrupt source that SDL takes for
+/// a joystick's.
+bool is_gun_or_mouse_named(SDL_JoystickID id)
 {
     const char* name = SDL_GetJoystickNameForID(id);
     if (name == nullptr) {
@@ -214,7 +216,8 @@ bool is_gun_named(SDL_JoystickID id)
     std::string lower(name);
     std::transform(lower.begin(), lower.end(), lower.begin(),
                    [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    return lower.find("gun") != std::string::npos || lower.find("aimtrak") != std::string::npos;
+    return lower.find("gun") != std::string::npos || lower.find("aimtrak") != std::string::npos
+        || lower.find("mouse") != std::string::npos;
 }
 
 /// A simulated panel spring: zero in a small deadzone, rising to `full` part
@@ -475,6 +478,10 @@ void Input::handle_event(const SDL_Event& event)
             if (event.jaxis.which == m_wheel.id && event.jaxis.axis < Wheel::kMaxAxes) {
                 m_wheel.axes_moved |= 1u << event.jaxis.axis;
             }
+            confirm_wheel(event);
+            break;
+        case SDL_EVENT_JOYSTICK_BUTTON_DOWN:
+            confirm_wheel(event);
             break;
         default:
             break;
@@ -532,6 +539,7 @@ void Input::add_gamepad(SDL_JoystickID id)
         return;
     }
 
+    drop_disconnected();
     const u32 player = player_for(id);
     if (player >= kPlayers) {
         SM2_INFO("both player positions are taken; the extra gamepad is idle");
@@ -565,6 +573,20 @@ void Input::remove_gamepad(SDL_JoystickID id)
     }
     // The remaining pads keep their slots, so no player moves mid-game.
     m_pads.erase(found);
+}
+
+void Input::drop_disconnected()
+{
+    // Copied, as remove_gamepad() erases from m_pads.
+    const std::vector<Pad> pads = m_pads;
+    for (const Pad& pad : pads) {
+        if (!SDL_GamepadConnected(pad.handle)) {
+            remove_gamepad(pad.id);
+        }
+    }
+    if (m_wheel.handle != nullptr && !SDL_JoystickConnected(m_wheel.handle)) {
+        remove_wheel(m_wheel.id);
+    }
 }
 
 SDL_Gamepad* Input::pad_for(u32 player) const
@@ -662,7 +684,13 @@ std::vector<Input::Pad> Input::effective_pads() const
 
 void Input::add_wheel(SDL_JoystickID id)
 {
-    if (m_wheel.handle != nullptr) {
+    drop_disconnected();
+    if (m_wheel.guessed && is_wheel_typed(id)) {
+        remove_wheel(m_wheel.id);  // a known wheel beats a guess
+    }
+    // A guess without buttons is likely a sensor, and gives way to one with them.
+    const bool replaceable = m_wheel.guessed && SDL_GetNumJoystickButtons(m_wheel.handle) == 0;
+    if (m_wheel.handle != nullptr && !replaceable) {
         return;  // One wheel, driving player one, is all a Model 2 cabinet wires.
     }
 
@@ -672,8 +700,8 @@ void Input::add_wheel(SDL_JoystickID id)
     if (type != SDL_JOYSTICK_TYPE_WHEEL && type != SDL_JOYSTICK_TYPE_UNKNOWN) {
         return;
     }
-    if (type != SDL_JOYSTICK_TYPE_WHEEL && is_gun_named(id)) {
-        SM2_DEBUG("joystick %s is a light gun, not taken as a wheel",
+    if (type != SDL_JOYSTICK_TYPE_WHEEL && is_gun_or_mouse_named(id)) {
+        SM2_DEBUG("joystick %s is a light gun or mouse, not taken as a wheel",
                   SDL_GetJoystickNameForID(id));
         return;
     }
@@ -695,9 +723,19 @@ void Input::add_wheel(SDL_JoystickID id)
         return;
     }
 
+    if (replaceable) {
+        if (SDL_GetNumJoystickButtons(handle) == 0) {
+            SDL_CloseJoystick(handle);
+            return;
+        }
+        remove_wheel(m_wheel.id);
+    }
+
     m_wheel            = Wheel{};
     m_wheel.handle     = handle;
     m_wheel.id         = id;
+    // Calibrated axes mean the user has already set a wheel up.
+    m_wheel.guessed    = type != SDL_JOYSTICK_TYPE_WHEEL && m_wheel_settings.steer_axis < 0;
     m_wheel.can_rumble = SDL_GetBooleanProperty(SDL_GetJoystickProperties(handle),
                                                 SDL_PROP_JOYSTICK_CAP_RUMBLE_BOOLEAN, false);
 
@@ -737,6 +775,7 @@ void Input::set_wheel_settings(const WheelSettings& wheel)
     // A calibration takes effect at once, not at the wheel's next connection.
     if (axes_changed && m_wheel.handle != nullptr) {
         assign_wheel_axes();
+        m_wheel.guessed = m_wheel.guessed && wheel.steer_axis < 0;
     }
 }
 
@@ -796,6 +835,32 @@ void Input::assign_wheel_axes()
              m_wheel.brake_axis, m_wheel.brake_invert, m_wheel.brake_half);
 }
 
+bool Input::wheel_drives() const
+{
+    return m_wheel.handle != nullptr
+        && !(m_wheel.guessed && (player_taken(0) || m_virtual.active));
+}
+
+void Input::confirm_wheel(const SDL_Event& event)
+{
+    // A sensor has axes that move but no buttons.
+    if (!m_wheel.guessed || SDL_GetNumJoystickButtons(m_wheel.handle) == 0) {
+        return;
+    }
+    bool used = false;
+    if (event.type == SDL_EVENT_JOYSTICK_BUTTON_DOWN) {
+        used = event.jbutton.which == m_wheel.id;
+    } else if (event.jaxis.which == m_wheel.id && event.jaxis.axis == m_wheel.steer_axis
+               && event.jaxis.axis < Wheel::kMaxAxes) {
+        constexpr int kTurned = 8192;  // a quarter of the way to lock
+        used = std::abs(event.jaxis.value - m_wheel.axis_rest[event.jaxis.axis]) > kTurned;
+    }
+    if (used) {
+        m_wheel.guessed = false;
+        SM2_INFO("wheel in use; it now has the driving controls");
+    }
+}
+
 void Input::remove_wheel(SDL_JoystickID id)
 {
     if (m_wheel.handle == nullptr || m_wheel.id != id) {
@@ -837,7 +902,7 @@ float Input::pedal_travel(int axis, bool invert, bool half) const
 
 bool Input::sample_wheel_channel(const rom::AnalogChannel& channel, u8* out) const
 {
-    if (m_wheel.handle == nullptr) {
+    if (!wheel_drives()) {
         return false;
     }
 
@@ -1481,13 +1546,14 @@ void Input::serialize_drive_board(Archive& ar)
 
 bool Input::wheel_ffb_active(const rom::GameSpec& game) const
 {
-    return m_wheel.handle != nullptr && m_wheel.ffb && m_wheel_settings.ffb
+    return wheel_drives() && m_wheel.ffb && m_wheel_settings.ffb
         && (game.drive_board || m_board_force.active) && m_wheel.steer_axis >= 0;
 }
 
 void Input::update_force_feedback(const rom::GameSpec& game)
 {
-    if (m_wheel.handle == nullptr) {
+    if (!wheel_drives()) {
+        release_force_feedback();  // a pad may just have taken over from a guess
         return;
     }
 
@@ -2013,7 +2079,8 @@ void Input::gather_lightguns(hw::Inputs* inputs, const rom::GameSpec& game) cons
 #endif
     const std::array<bool, kPlayers> on_gun       = {guns >= 1, guns >= 2};
     const bool                       on_touch_aim = m_virtual.touch_aim_active && !on_gun[0];
-    std::array<bool, kPlayers>       on_mouse     = {guns == 0 && !on_touch_aim && !m_virtual.active, false};
+    std::array<bool, kPlayers>       on_mouse     = {
+        guns == 0 && !on_touch_aim && !m_virtual.active && !(m_pad_aim_player1 && player_taken(0)), false};
     GunInput p1;
     if (on_touch_aim) {
         p1.win_x   = std::clamp(m_virtual.touch_aim_x, 0.0f, 1.0f);
@@ -2392,6 +2459,10 @@ void Input::gather_lightguns(hw::Inputs* inputs, const rom::GameSpec& game) cons
         inputs->gun_p2y = fraction_to_gun(p2.y, spec.p2y);
     }
 
+    // bel wires its guns where the generic layout puts the directions and
+    // player 1's other buttons, so aiming down would fire a missile.
+    if (has_missile) inputs->in1 |= static_cast<u8>(~kButton1);
+
     // Triggers, active low: player 1 on IN1 bit 0, player 2 on IN1 bit 1
     // (Model 3: each on bit 0 of their own port).
     if (p1.trigger) inputs->in1 &= static_cast<u8>(~kButton1);
@@ -2419,7 +2490,7 @@ void Input::gather_lightguns(hw::Inputs* inputs, const rom::GameSpec& game) cons
         if (g.left)  port &= static_cast<u8>(~kLeft);
         if (g.right) port &= static_cast<u8>(~kRight);
     };
-    hat(inputs->in1, p1);
+    if (!has_missile) hat(inputs->in1, p1);
     hat(inputs->in2, p2);
 }
 

@@ -4112,6 +4112,10 @@ void Gui::page_lightgun(ui::Kit& kit, Config& config, Input* input)
                "the edge at full tilt. Off, the stick moves the crosshair like a mouse."));
     kit.toggle(tr("Centred stick aim"), tr("A stick points at the screen instead of moving the sight."),
                config.lightgun_pad_centred);
+    kit.tip(tr("The mouse pointer is ignored while player 1 has a gamepad. Off, moving the mouse takes the aim "
+               "back from the stick."));
+    kit.toggle(tr("Player 1 aims with the gamepad"), tr("Instead of the mouse, when a gamepad is connected."),
+               config.lightgun_pad_player1);
     draw_touch_gun_aim_choice(kit, config, config.virtual_gamepad == Config::VirtualGamepadMode::Off);
     draw_gun_stick_sensitivity_slider(kit, config, false);
     kit.tip(tr("Hide the white flash Virtua Cop, Virtua Cop 2 and House of the Dead show on each shot."));

@@ -779,6 +779,10 @@ bool load_config(const std::string& path, Config* out, std::vector<std::string>*
             if (!parse_bool(value, &out->lightgun_pad_centred)) {
                 bad_value();
             }
+        } else if (key == "lightgun_pad_player1") {
+            if (!parse_bool(value, &out->lightgun_pad_player1)) {
+                bad_value();
+            }
         } else if (key == "lightgun_hide_flash") {
             if (!parse_bool(value, &out->lightgun_hide_flash)) {
                 bad_value();
@@ -1360,6 +1364,7 @@ bool save_config(const std::string& path, const Config& config)
         << "lightgun_crosshair = " << bool_text(config.lightgun_crosshair) << "\n"
         << "lightgun_hide_flash = " << bool_text(config.lightgun_hide_flash) << "\n"
         << "lightgun_pad_centred = " << bool_text(config.lightgun_pad_centred) << "\n"
+        << "lightgun_pad_player1 = " << bool_text(config.lightgun_pad_player1) << "\n"
         << "lightgun_stick_sensitivity = " << config.lightgun_stick_sensitivity << "\n"
         << "lightgun_recoil = " << bool_text(config.lightgun_recoil) << "\n"
         << "lightgun_recoil_strength = " << config.lightgun_recoil_strength << "\n"

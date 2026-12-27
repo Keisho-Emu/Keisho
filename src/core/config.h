@@ -126,6 +126,10 @@ struct Config {
     /// moving the crosshair like a mouse.
     bool lightgun_pad_centred = false;
 
+    /// Player 1 aims with their gamepad, when one is connected, and the mouse
+    /// pointer is ignored. Off, whichever moved last has the aim.
+    bool lightgun_pad_player1 = false;
+
     /// Analog-stick aiming sensitivity/speed for light-gun titles (25..300%).
     u32  lightgun_stick_sensitivity = 100;
 

@@ -176,6 +176,7 @@ Under **Settings → Input → Gamepad → On-screen gamepad** (and **Settings �
 | **Gun touch aim** | `touch_gun_aim = stick` | **Analog stick:** places a fixed virtual analog stick in the bottom-left corner so you can aim smoothly without your fingers covering the playfield, with `FIRE` and `RELOAD`/`MSL` on the right. |
 | **Stick aim sensitivity** | `lightgun_stick_sensitivity` (`25`–`300`, default `100`) | Scales cursor movement speed in standard stick mode, or center-curve response when **Centred stick aim** (`lightgun_pad_centred`) is turned on. |
 | **Centred stick aim** | `lightgun_pad_centred` | Off: stick nudges the crosshair like a mouse. On: crosshair follows absolute stick deflection from center. |
+| **Player 1 aims with the gamepad** | `lightgun_pad_player1` (default off) | On: player 1 aims with the connected gamepad and the mouse pointer is ignored. Turn it on if the crosshair will not follow the stick (seen on the AYN Odin 3). |
 
 > **Notes for *Behind Enemy Lines* (`bel.zip`):**
 > - Full-range `93C46` EEPROM gun calibration (`MIN=00, DEL=FF`) is populated automatically when a blank or uncalibrated `.eeprom` is loaded, keeping the sight unlocked across the whole screen.

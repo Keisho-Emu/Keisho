@@ -176,6 +176,7 @@ Em **Definições → Entrada → Comando → Comando no ecrã** (e também em *
 | **Mira tátil (pistola)** | `touch_gun_aim = stick` | **Analógico fixo:** coloca um analógico virtual fixo no canto inferior esquerdo para mover a mira suavemente sem tapar o ecrã com os dedos, e `FIRE` + `RELOAD`/`MSL` à direita. |
 | **Sensibilidade do analógico (mira)** | `lightgun_stick_sensitivity` (`25`–`300`, predefinição `100`) | Ajusta a velocidade de deslocação da mira em modo **Analógico fixo** (ou comando físico), e a resposta da curva quando **Mira centrada no analógico** (`lightgun_pad_centred`) está ativo. |
 | **Mira centrada no analógico** | `lightgun_pad_centred` | Desligado: o analógico move a mira como um rato. Ligado: a mira acompanha proporcionalmente a inclinação do analógico a partir do centro. |
+| **Player 1 aims with the gamepad** | `lightgun_pad_player1` (predefinição: desligado) | Ligado: o jogador 1 aponta com o comando ligado e o ponteiro do rato é ignorado. Ative se a mira não seguir o analógico (observado na AYN Odin 3). |
 
 > **Notas específicas para *Behind Enemy Lines* (`bel.zip`):**
 > - A calibração de fábrica da EEPROM `93C46` (`MIN=00, DEL=FF`) é aplicada automaticamente quando o ficheiro `.eeprom` é criado ou está por calibrar, desbloqueando a mira em todo o ecrã.

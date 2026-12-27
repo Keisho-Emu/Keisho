@@ -1290,6 +1290,7 @@ int main(int argc, char** argv)
     options.config.lightgun_crosshair       = from_file.lightgun_crosshair;
     options.config.lightgun_hide_flash      = from_file.lightgun_hide_flash;
     options.config.lightgun_pad_centred     = from_file.lightgun_pad_centred;
+    options.config.lightgun_pad_player1     = from_file.lightgun_pad_player1;
     options.config.lightgun_stick_sensitivity = from_file.lightgun_stick_sensitivity;
     options.config.lightgun_recoil          = from_file.lightgun_recoil;
     options.config.lightgun_recoil_strength = from_file.lightgun_recoil_strength;
@@ -3096,6 +3097,7 @@ int main(int argc, char** argv)
                                  options.config.lightgun_recoil_strength);
                 input.set_gun_buttons(options.config.gun_buttons);
                 input.set_pad_aim_centred(options.config.lightgun_pad_centred);
+                input.set_pad_aim_player1(options.config.lightgun_pad_player1);
                 input.set_pad_aim_sensitivity(options.config.lightgun_stick_sensitivity);
                 input.set_pad_layout(osd::Input::game_layout(options.config, game_family(loaded->game),
                                                              static_cast<u32>(loaded->game.inputs)));
