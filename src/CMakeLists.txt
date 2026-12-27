@@ -282,6 +282,7 @@ add_library(sm2_hw STATIC
     hw/mb8421.cpp
     hw/model1io.cpp
     hw/model1io2.cpp
+    hw/game_settings.cpp
     hw/model2.cpp
     hw/model2b.cpp
     hw/model2c.cpp

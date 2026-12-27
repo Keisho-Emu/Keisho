@@ -532,6 +532,25 @@ struct Config {
         return found != game_volumes.end() ? found->second : kDefaultGameVolume;
     }
 
+    // -- test-menu settings ------------------------------------------------
+
+    /// The test-menu settings Keisho can set; the first two have a default for every game.
+    static constexpr std::array<const char*, 9> kGameSettings = {"difficulty", "country", "mode",  "laps", "rounds",
+                                                                 "vsrounds",   "time",    "blood", "car"};
+
+    /// What every game gets without a per-game choice, by setting id: a word
+    /// as --difficulty / --country take. Empty leaves the game's own setting.
+    std::map<std::string, std::string> setting_defaults = {{"difficulty", "easy"}, {"country", "export"}};
+
+    /// Per setting id, then game family: an index into the title's options
+    /// (difficulty easiest first). Absent falls back to setting_defaults.
+    std::map<std::string, std::map<std::string, u32>> game_settings;
+
+    /// --difficulty / --country for this run, by setting id: an option name or
+    /// number, or for difficulty easiest, easy, normal, hard, hardest.
+    /// Overrides game_settings; a runtime field only.
+    std::map<std::string, std::string> setting_overrides;
+
     // -- cabinet link (networking) -----------------------------------------
 
     /// Link this cabinet to others over the LAN. Off keeps the in-process

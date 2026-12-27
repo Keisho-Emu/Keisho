@@ -26,6 +26,10 @@
       <flag name= source=/>
       <pulse name= source= edge= frames=/>
     </outputs>
+    <setting id="difficulty|country|mode|laps|rounds|vsrounds|time|blood|car|monitor|cabinet" store="eeprom|backup" default= mask=>
+      <byte offset=/> <check at= from= to= swap= order= algo= init= xorout= flush= pad=/>
+      <require offset= bytes=/> <option value= name= also=/>
+    </setting>
     <roms>
       <region name= size= stride= chunk= byte_swap= fill= required=>
         <file name= offset= crc=/>
@@ -64,6 +68,11 @@
   `<patch offset= value=/>` overwrites one 32-bit little-endian word after the
   copies. These are MAME's per-game `init_` workarounds for genuine bugs in the
   game programs, not emulation; each one cites the MAME function it came from.
+
+  `<setting>` is where the test menu stores its difficulty or country, so Keisho
+  can set it before boot: each `<byte>` copy in the EEPROM or backup RAM, the
+  `<check>`s over it (algo crc16, the default, s32a, s32a-add, dataeast, sum8 or sum16), and the
+  options, difficulty easiest first.
 
   Identification is by CRC32 content, not by archive name, so merged sets
   containing several revisions resolve to the right one.
@@ -212,6 +221,32 @@
       <value name="Credits" address="0x00515b54"/>
     </outputs>
 
+    <setting id="difficulty" store="backup" default="1">
+      <byte offset="0x3342"/>
+      <check at="0x3302" from="0x3340" to="0x335d" swap="false" order="le"/>
+      <option value="0" name="Easy" also="0x334f=0x10,0x3352=0xb0,0x3354=0xdc"/> <option value="1" name="Normal" also="0x334f=0x0f,0x3352=0xa0,0x3354=0xc8"/>
+      <option value="2" name="Hard" also="0x334f=0x0e,0x3352=0x90,0x3354=0xb4"/> <option value="3" name="Hardest" also="0x334f=0x0d,0x3352=0x80,0x3354=0xa0"/>
+    </setting>
+    <setting id="country" store="backup" default="0">
+      <byte offset="0x3350"/>
+      <check at="0x3302" from="0x3340" to="0x335d" swap="false" order="le"/>
+      <option value="0" name="Japan"/> <option value="1" name="USA"/> <option value="2" name="Export"/>
+    </setting>
+    <setting id="rounds" store="backup" default="0">
+      <byte offset="0x3340"/>
+      <check at="0x3302" from="0x3340" to="0x335d" swap="false" order="le"/>
+      <option value="2" name="2"/> <option value="3" name="3"/> <option value="4" name="4"/> <option value="5" name="5"/>
+    </setting>
+    <setting id="vsrounds" store="backup" default="0">
+      <byte offset="0x3341"/>
+      <check at="0x3302" from="0x3340" to="0x335d" swap="false" order="le"/>
+      <option value="2" name="2"/> <option value="3" name="3"/> <option value="4" name="4"/> <option value="5" name="5"/>
+    </setting>
+    <setting id="mode" store="backup" default="0" mask="0x40">
+      <byte offset="0x3351"/>
+      <check at="0x3302" from="0x3340" to="0x335d" swap="false" order="le"/>
+      <option value="0x00" name="Normal"/> <option value="0x40" name="Version 2.1"/>
+    </setting>
     <roms>
       <!-- i960KB program. Four 128 KB EPROMs in two interleaved pairs. -->
       <region name="maincpu" size="0x200000" stride="4" chunk="2">
@@ -316,6 +351,7 @@
   -->
   <game name="vf2b" parent="vf2">
     <version>Revision B</version>
+    <setting id="mode"/>
     <roms>
       <region name="maincpu" size="0x200000" stride="4" chunk="2">
         <file name="epr-17568b.12" offset="0x000000" crc="0x5d966bbf"/>
@@ -328,6 +364,7 @@
 
   <game name="vf2a" parent="vf2">
     <version>Revision A</version>
+    <setting id="mode"/>
     <roms>
       <region name="maincpu" size="0x200000" stride="4" chunk="2">
         <file name="epr-17568a.12" offset="0x000000" crc="0x5b10f232"/>
@@ -340,6 +377,7 @@
 
   <game name="vf2o" parent="vf2">
     <version>original</version>
+    <setting id="mode"/>
     <roms>
       <region name="maincpu" size="0x200000" stride="4" chunk="2">
         <file name="epr-17568.12" offset="0x000000" crc="0xcf5d53d1"/>
@@ -379,6 +417,19 @@
       <value name="Credits" address="0x00517c48"/>
     </outputs>
 
+    <setting id="difficulty" store="eeprom" default="1">
+      <byte offset="0x1b"/> <byte offset="0x43"/>
+      <check at="0x08" from="0x0a" to="0x30" swap="false" order="le" algo="s32a-add" init="0xdebdeb00" flush="8"/>
+      <check at="0x30" from="0x32" to="0x58" swap="false" order="le" algo="s32a-add" init="0xdebdeb00" flush="8"/>
+      <option value="0" name="Easy"/> <option value="1" name="Normal"/>
+      <option value="2" name="Hard"/> <option value="3" name="Hardest"/>
+    </setting>
+    <setting id="country" store="eeprom" default="0">
+      <byte offset="0x19"/> <byte offset="0x41"/>
+      <check at="0x08" from="0x0a" to="0x30" swap="false" order="le" algo="s32a-add" init="0xdebdeb00" flush="8"/>
+      <check at="0x30" from="0x32" to="0x58" swap="false" order="le" algo="s32a-add" init="0xdebdeb00" flush="8"/>
+      <option value="0" name="Japan"/> <option value="1" name="USA"/> <option value="2" name="Export"/>
+    </setting>
     <roms>
       <region name="maincpu" size="0x200000" stride="4" chunk="2">
         <file name="epr-18406.12" offset="0x000000" crc="0xfde9c00a"/>
@@ -515,6 +566,22 @@
       <value name="Credits" address="0x005d05c0"/>
     </outputs>
 
+    <setting id="difficulty" store="backup" default="4">
+      <byte offset="0x30"/> <byte offset="0xb0"/>
+      <check at="0x08" from="0x0a" to="0x80" swap="false" order="le"/>
+      <check at="0x88" from="0x8a" to="0x100" swap="false" order="le"/>
+      <option value="0" name="Easiest"/> <option value="1" name="Very Easy"/>
+      <option value="2" name="Easy"/> <option value="3" name="Medium Easy"/>
+      <option value="4" name="Normal"/> <option value="5" name="Medium Hard"/>
+      <option value="6" name="Hard"/> <option value="7" name="Very Hard"/>
+      <option value="8" name="Hardest"/>
+    </setting>
+    <setting id="country" store="backup" default="0">
+      <byte offset="0x1b"/> <byte offset="0x9b"/>
+      <check at="0x08" from="0x0a" to="0x80" swap="false" order="le"/>
+      <check at="0x88" from="0x8a" to="0x100" swap="false" order="le"/>
+      <option value="1" name="Japan"/> <option value="0" name="USA"/> <option value="2" name="Export"/>
+    </setting>
     <roms>
       <region name="maincpu" size="0x200000" stride="4" chunk="2">
         <file name="epr-18524.12" offset="0x000000" crc="0x1858988b"/>
@@ -604,6 +671,13 @@
       <value name="Credits" address="0x00502210"/>
     </outputs>
 
+    <setting id="difficulty" store="eeprom" default="1">
+      <byte offset="0x15"/> <byte offset="0x29"/>
+      <check at="0x08" from="0x0a" to="0x1c" swap="false" order="le" algo="s32a-add" init="0xdebdeb00"/>
+      <check at="0x1c" from="0x1e" to="0x30" swap="false" order="le" algo="s32a-add" init="0xdebdeb00"/>
+      <option value="0" name="Easy"/> <option value="1" name="Normal"/>
+      <option value="2" name="Hard"/> <option value="3" name="Very Hard"/>
+    </setting>
     <roms>
       <region name="maincpu" size="0x200000" stride="4" chunk="2">
         <file name="epr-20437.12" offset="0x000000" crc="0xfad30cc0"/>
@@ -866,6 +940,28 @@
       <input type="buttons3"/>
     </inputs>
 
+    <setting id="difficulty" store="eeprom" default="2">
+      <byte offset="0x18"/> <byte offset="0x30"/>
+      <check at="0x08" from="0x0a" to="0x20" swap="false" order="le" algo="dataeast" init="0xdebdeb00" flush="8"/>
+      <check at="0x20" from="0x22" to="0x38" swap="false" order="le" algo="dataeast" init="0xdebdeb00" flush="8"/>
+      <option value="0" name="Easiest"/> <option value="1" name="Easy"/>
+      <option value="2" name="Normal"/> <option value="3" name="Hard"/>
+      <option value="4" name="Hardest"/>
+    </setting>
+    <setting id="time" store="eeprom" default="2">
+      <byte offset="0x19"/> <byte offset="0x31"/>
+      <check at="0x08" from="0x0a" to="0x20" swap="false" order="le" algo="dataeast" init="0xdebdeb00" flush="8"/>
+      <check at="0x20" from="0x22" to="0x38" swap="false" order="le" algo="dataeast" init="0xdebdeb00" flush="8"/>
+      <option value="0" name="1:00"/> <option value="1" name="1:30"/> <option value="2" name="2:00"/>
+      <option value="3" name="2:30"/> <option value="4" name="3:00"/> <option value="5" name="3:30"/>
+      <option value="6" name="4:00"/> <option value="7" name="4:30"/> <option value="8" name="5:00"/>
+    </setting>
+    <setting id="mode" store="eeprom" default="0">
+      <byte offset="0x1d"/> <byte offset="0x35"/>
+      <check at="0x08" from="0x0a" to="0x20" swap="false" order="le" algo="dataeast" init="0xdebdeb00" flush="8"/>
+      <check at="0x20" from="0x22" to="0x38" swap="false" order="le" algo="dataeast" init="0xdebdeb00" flush="8"/>
+      <option value="0" name="Normal"/> <option value="1" name="Big Heads"/>
+    </setting>
     <roms>
       <region name="maincpu" size="0x200000" stride="4" chunk="2">
         <file name="j_2-14_ic12_fe7e.12" offset="0x000000" crc="0x8851a8d7"/>
@@ -996,6 +1092,20 @@
       <value name="Credits" address="0x005a87f0"/>
     </outputs>
 
+    <setting id="difficulty" store="eeprom" default="5">
+      <byte offset="0x22"/> <byte offset="0x62"/>
+      <check at="0x00" from="0x02" to="0x28" swap="false" order="le" algo="sum16"/>
+      <check at="0x40" from="0x42" to="0x68" swap="false" order="le" algo="sum16"/>
+      <option value="0" name="1"/> <option value="1" name="2"/> <option value="2" name="3"/> <option value="3" name="4"/>
+      <option value="4" name="5"/> <option value="5" name="6"/> <option value="6" name="7"/> <option value="7" name="8"/>
+      <option value="8" name="9"/> <option value="9" name="10"/>
+    </setting>
+    <setting id="country" store="eeprom" default="1">
+      <byte offset="0x15"/> <byte offset="0x55"/>
+      <check at="0x00" from="0x02" to="0x28" swap="false" order="le" algo="sum16"/>
+      <check at="0x40" from="0x42" to="0x68" swap="false" order="le" algo="sum16"/>
+      <option value="0" name="Japan"/> <option value="1" name="USA"/> <option value="2" name="Export"/>
+    </setting>
     <roms>
       <region name="maincpu" size="0x200000" stride="4" chunk="2">
         <file name="epr-20225.15" offset="0x000000" crc="0x4abc6b59"/>
@@ -1068,6 +1178,22 @@
 
     <!-- Model 1 I/O board Z80 firmware: in the game's archive, or in
          model1io.zip for a split set. -->
+    <setting id="difficulty" store="eeprom" default="1">
+      <byte offset="0x21"/>
+      <check at="0x08" from="0x0a" to="0x80"/>
+      <option value="0" name="Easy"/> <option value="1" name="Normal"/>
+      <option value="2" name="Hard"/> <option value="3" name="Hardest"/>
+    </setting>
+    <setting id="country" store="eeprom" default="0">
+      <byte offset="0x1a"/>
+      <check at="0x08" from="0x0a" to="0x80"/>
+      <option value="1" name="Japan"/> <option value="0" name="USA"/> <option value="2" name="Export"/>
+    </setting>
+    <setting id="laps" store="eeprom" default="0">
+      <byte offset="0x1d"/>
+      <check at="0x08" from="0x0a" to="0x80"/>
+      <option value="0" name="Normal"/> <option value="1" name="Grand Prix"/> <option value="2" name="Endurance"/>
+    </setting>
     <roms>
       <region name="ioboard" size="0x10000">
         <file name="epr-14869c.25" offset="0x000000" crc="0x24b68e64"/>
@@ -1166,6 +1292,7 @@
       <channel index="2" control="brake" rest="0x00"/>
     </analog>
 
+    <setting id="laps"/>
     <roms>
       <region name="maincpu" size="0x200000" stride="4" chunk="2">
         <file name="epr-16530a.12" offset="0x000000" crc="0x39e962b5"/>
@@ -1855,6 +1982,31 @@
       <input type="buttons3"/>
     </inputs>
 
+    <setting id="difficulty" store="eeprom" default="1">
+      <byte offset="0x17"/> <byte offset="0x3b"/>
+      <check at="0x08" from="0x0a" to="0x2c" swap="false" order="le" algo="sum8"/>
+      <check at="0x2c" from="0x2e" to="0x50" swap="false" order="le" algo="sum8"/>
+      <option value="1" name="Easy"/> <option value="0" name="Normal"/>
+      <option value="2" name="Hard"/> <option value="3" name="Very Hard"/>
+    </setting>
+    <setting id="country" store="eeprom" default="0">
+      <byte offset="0x1e"/> <byte offset="0x42"/>
+      <check at="0x08" from="0x0a" to="0x2c" swap="false" order="le" algo="sum8"/>
+      <check at="0x2c" from="0x2e" to="0x50" swap="false" order="le" algo="sum8"/>
+      <option value="0" name="Japan"/> <option value="1" name="USA"/> <option value="2" name="Export"/>
+    </setting>
+    <setting id="rounds" store="eeprom" default="0">
+      <byte offset="0x1a"/> <byte offset="0x3e"/>
+      <check at="0x08" from="0x0a" to="0x2c" swap="false" order="le" algo="sum8"/>
+      <check at="0x2c" from="0x2e" to="0x50" swap="false" order="le" algo="sum8"/>
+      <option value="2" name="2"/> <option value="3" name="3"/> <option value="4" name="4"/> <option value="5" name="5"/>
+    </setting>
+    <setting id="vsrounds" store="eeprom" default="0">
+      <byte offset="0x1b"/> <byte offset="0x3f"/>
+      <check at="0x08" from="0x0a" to="0x2c" swap="false" order="le" algo="sum8"/>
+      <check at="0x2c" from="0x2e" to="0x50" swap="false" order="le" algo="sum8"/>
+      <option value="2" name="2"/> <option value="3" name="3"/> <option value="4" name="4"/> <option value="5" name="5"/>
+    </setting>
     <roms>
       <region name="maincpu" size="0x200000" stride="4" chunk="2">
         <file name="epr-19379c.15" offset="0x000000" crc="0x5cc62fbe"/>
@@ -2044,6 +2196,13 @@
       <channel index="1" control="bat2" rest="0x00"/>
     </analog>
 
+    <setting id="difficulty" store="eeprom" default="1">
+      <byte offset="0x18"/> <byte offset="0x34"/>
+      <check at="0x08" from="0x0a" to="0x24" swap="false" order="le" algo="s32a-add" init="0xdebdeb00"/>
+      <check at="0x24" from="0x26" to="0x40" swap="false" order="le" algo="s32a-add" init="0xdebdeb00"/>
+      <option value="0" name="Easy"/> <option value="1" name="Normal"/>
+      <option value="2" name="Hard"/> <option value="3" name="Hardest"/>
+    </setting>
     <roms>
       <region name="maincpu" size="0x200000" stride="4" chunk="2">
         <file name="epr-19170.15" offset="0x000000" crc="0xe00eb49e"/>
@@ -2100,6 +2259,13 @@
       <channel index="1" control="bat2" rest="0x00"/>
     </analog>
 
+    <setting id="difficulty" store="eeprom" default="1">
+      <byte offset="0x18"/> <byte offset="0x34"/>
+      <check at="0x08" from="0x0a" to="0x24" swap="false" order="le" algo="s32a-add" init="0xdebdeb00"/>
+      <check at="0x24" from="0x26" to="0x40" swap="false" order="le" algo="s32a-add" init="0xdebdeb00"/>
+      <option value="0" name="Easy"/> <option value="1" name="Normal"/>
+      <option value="2" name="Hard"/> <option value="3" name="Hardest"/>
+    </setting>
     <roms>
       <region name="maincpu" size="0x200000" stride="4" chunk="2">
         <file name="epr-19833a.15" offset="0x000000" crc="0xd99ed1b2"/>
@@ -2158,6 +2324,13 @@
       <value name="Credits" address="0x00513ab0"/>
     </outputs>
 
+    <setting id="difficulty" store="eeprom" default="3">
+      <byte offset="0x1a"/> <byte offset="0x42"/>
+      <check at="0x08" from="0x0a" to="0x30" swap="false" order="le" algo="s32a-add" init="0xdebdeb00" flush="8"/>
+      <check at="0x30" from="0x32" to="0x58" swap="false" order="le" algo="s32a-add" init="0xdebdeb00" flush="8"/>
+      <option value="0" name="0"/> <option value="1" name="1"/> <option value="2" name="2"/> <option value="3" name="3"/>
+      <option value="4" name="4"/> <option value="5" name="5"/> <option value="6" name="6"/> <option value="7" name="7"/>
+    </setting>
     <roms>
       <region name="maincpu" size="0x200000" stride="4" chunk="2">
         <file name="epr-20930.12" offset="0x000000" crc="0xb8fc8ff7"/>
@@ -2486,6 +2659,27 @@
       <value name="Credits" address="0x00515cc0"/>
     </outputs>
 
+    <setting id="difficulty" store="backup" default="1">
+      <byte offset="0x3342"/>
+      <check at="0x3302" from="0x3340" to="0x335d" swap="false" order="le"/>
+      <option value="0" name="Easy" also="0x3352=0xb0,0x3354=0xdc"/> <option value="1" name="Normal" also="0x3352=0xa0,0x3354=0xc8"/>
+      <option value="2" name="Hard" also="0x3352=0x90,0x3354=0xb4"/> <option value="3" name="Hardest" also="0x3352=0x80,0x3354=0xa0"/>
+    </setting>
+    <setting id="country" store="backup" default="0">
+      <byte offset="0x3350"/>
+      <check at="0x3302" from="0x3340" to="0x335d" swap="false" order="le"/>
+      <option value="0" name="Japan"/> <option value="1" name="USA"/> <option value="2" name="Export"/>
+    </setting>
+    <setting id="rounds" store="backup" default="0">
+      <byte offset="0x3340"/>
+      <check at="0x3302" from="0x3340" to="0x335d" swap="false" order="le"/>
+      <option value="2" name="2"/> <option value="3" name="3"/> <option value="4" name="4"/> <option value="5" name="5"/>
+    </setting>
+    <setting id="vsrounds" store="backup" default="0">
+      <byte offset="0x3341"/>
+      <check at="0x3302" from="0x3340" to="0x335d" swap="false" order="le"/>
+      <option value="2" name="2"/> <option value="3" name="3"/> <option value="4" name="4"/> <option value="5" name="5"/>
+    </setting>
     <roms>
       <region name="maincpu" size="0x200000" stride="4" chunk="2">
         <file name="epr-18606d.15" offset="0x000000" crc="0x7334de7d"/>
@@ -2758,6 +2952,18 @@
       <value name="Credits" address="0x0053ffb2"/>
     </outputs>
 
+    <setting id="difficulty" store="eeprom" default="3">
+      <byte offset="0x19"/>
+      <check at="0x08" from="0x10" to="0x58" pad="2" swap="false" order="le" init="0xffff" xorout="0xffff"/>
+      <option value="0" name="1 / 8"/> <option value="1" name="2 / 8"/> <option value="2" name="3 / 8"/>
+      <option value="3" name="4 / 8"/> <option value="4" name="5 / 8"/> <option value="5" name="6 / 8"/>
+      <option value="6" name="7 / 8"/> <option value="7" name="8 / 8"/>
+    </setting>
+    <setting id="country" store="eeprom" default="0">
+      <byte offset="0x15"/>
+      <check at="0x08" from="0x10" to="0x58" pad="2" swap="false" order="le" init="0xffff" xorout="0xffff"/>
+      <option value="0" name="Japan"/> <option value="1" name="USA"/> <option value="2" name="Export"/>
+    </setting>
     <roms>
       <region name="maincpu" size="0x200000" stride="4" chunk="2">
         <file name="epr-18988a.15" offset="0x000000" crc="0xf63f1ad2"/>
@@ -2840,6 +3046,27 @@
       <value name="Credits" address="0x0051f4b8"/>
     </outputs>
 
+    <setting id="difficulty" store="eeprom" default="2">
+      <byte offset="0x1a"/> <byte offset="0x42"/>
+      <check at="0x08" from="0x0a" to="0x30" swap="false" order="le" algo="s32a-add" init="0xdebdeb00" flush="8"/>
+      <check at="0x30" from="0x32" to="0x58" swap="false" order="le" algo="s32a-add" init="0xdebdeb00" flush="8"/>
+      <option value="0" name="Very Easy"/> <option value="1" name="Medium Easy"/>
+      <option value="2" name="Normal"/> <option value="3" name="Medium Hard"/>
+      <option value="4" name="Very Hard"/>
+    </setting>
+    <setting id="country" store="eeprom" default="0">
+      <byte offset="0x19"/> <byte offset="0x41"/>
+      <check at="0x08" from="0x0a" to="0x30" swap="false" order="le" algo="s32a-add" init="0xdebdeb00" flush="8"/>
+      <check at="0x30" from="0x32" to="0x58" swap="false" order="le" algo="s32a-add" init="0xdebdeb00" flush="8"/>
+      <option value="0" name="Japan"/> <option value="1" name="USA"/> <option value="2" name="Export"/>
+    </setting>
+    <setting id="blood" store="eeprom" default="0">
+      <byte offset="0x1d"/> <byte offset="0x45"/>
+      <check at="0x08" from="0x0a" to="0x30" swap="false" order="le" algo="s32a-add" init="0xdebdeb00" flush="8"/>
+      <check at="0x30" from="0x32" to="0x58" swap="false" order="le" algo="s32a-add" init="0xdebdeb00" flush="8"/>
+      <option value="1" name="Green"/> <option value="2" name="Blue"/>
+      <option value="3" name="Purple"/> <option value="0" name="Red"/>
+    </setting>
     <roms>
       <region name="maincpu" size="0x200000" stride="4" chunk="2">
         <file name="epr-19696a.15" offset="0x000000" crc="0x42adc32e"/>
@@ -2991,6 +3218,26 @@
       <axis name="p2x" min="0x08b" max="0x27d" rest="0x184"/>
     </lightgun>
 
+    <setting id="difficulty" store="eeprom" default="2">
+      <byte offset="0x1b"/> <byte offset="0x33"/>
+      <check at="0x08" from="0x0a" to="0x20" swap="false" order="le" algo="s32a-add" init="0xdebdeb00" flush="8"/>
+      <check at="0x20" from="0x22" to="0x38" swap="false" order="le" algo="s32a-add" init="0xdebdeb00" flush="8"/>
+      <option value="0" name="Very Easy"/> <option value="1" name="Medium Easy"/>
+      <option value="2" name="Normal"/> <option value="3" name="Medium Hard"/>
+      <option value="4" name="Very Hard"/>
+    </setting>
+    <setting id="country" store="eeprom" default="0">
+      <byte offset="0x19"/> <byte offset="0x31"/>
+      <check at="0x08" from="0x0a" to="0x20" swap="false" order="le" algo="s32a-add" init="0xdebdeb00" flush="8"/>
+      <check at="0x20" from="0x22" to="0x38" swap="false" order="le" algo="s32a-add" init="0xdebdeb00" flush="8"/>
+      <option value="0" name="Japan"/> <option value="1" name="USA"/> <option value="2" name="Export"/>
+    </setting>
+    <setting id="blood" store="eeprom" default="0">
+      <byte offset="0x1e"/> <byte offset="0x36"/>
+      <check at="0x08" from="0x0a" to="0x20" swap="false" order="le" algo="s32a-add" init="0xdebdeb00" flush="8"/>
+      <check at="0x20" from="0x22" to="0x38" swap="false" order="le" algo="s32a-add" init="0xdebdeb00" flush="8"/>
+      <option value="0" name="Red"/> <option value="1" name="Green"/>
+    </setting>
     <roms>
       <region name="maincpu" size="0x200000" stride="4" chunk="2">
         <file name="prg0.15" offset="0x000000" crc="0x548ed10a"/>
@@ -3055,6 +3302,13 @@
       <input type="buttons3"/>
     </inputs>
 
+    <setting id="difficulty" store="eeprom" default="1">
+      <byte offset="0x1c"/> <byte offset="0x38"/>
+      <check at="0x0c" from="0x0e" to="0x28" swap="false" order="le" algo="s32a-add" init="0xdebdeb00"/>
+      <check at="0x28" from="0x2a" to="0x44" swap="false" order="le" algo="s32a-add" init="0xdebdeb00"/>
+      <option value="0" name="Easy"/> <option value="1" name="Normal"/>
+      <option value="2" name="Hard"/> <option value="3" name="Hardest"/>
+    </setting>
     <roms>
       <region name="maincpu" size="0x200000" stride="4" chunk="2">
         <file name="hn27c4096.12" offset="0x000000" crc="0xbe721c2d"/>
@@ -3139,6 +3393,26 @@
       <value name="Credits" address="0x0053c440"/>
     </outputs>
 
+    <setting id="difficulty" store="eeprom" default="2">
+      <byte offset="0x19"/> <byte offset="0x3d"/>
+      <check at="0x08" from="0x0a" to="0x2c" swap="false" order="le" algo="s32a-add" init="0xdebdec00"/>
+      <check at="0x2c" from="0x2e" to="0x50" swap="false" order="le" algo="s32a-add" init="0xdebdec00"/>
+      <option value="0" name="Very Easy"/> <option value="1" name="Easy"/>
+      <option value="2" name="Normal"/> <option value="3" name="Hard"/>
+      <option value="4" name="Hardest"/>
+    </setting>
+    <setting id="country" store="eeprom" default="1">
+      <byte offset="0x16"/> <byte offset="0x3a"/>
+      <check at="0x08" from="0x0a" to="0x2c" swap="false" order="le" algo="s32a-add" init="0xdebdec00"/>
+      <check at="0x2c" from="0x2e" to="0x50" swap="false" order="le" algo="s32a-add" init="0xdebdec00"/>
+      <option value="0" name="Japan"/> <option value="1" name="USA"/> <option value="2" name="Export"/>
+    </setting>
+    <setting id="laps" store="eeprom" default="0">
+      <byte offset="0x18"/> <byte offset="0x3c"/>
+      <check at="0x08" from="0x0a" to="0x2c" swap="false" order="le" algo="s32a-add" init="0xdebdec00"/>
+      <check at="0x2c" from="0x2e" to="0x50" swap="false" order="le" algo="s32a-add" init="0xdebdec00"/>
+      <option value="0" name="Normal"/> <option value="1" name="Long"/>
+    </setting>
     <roms>
       <region name="maincpu" size="0x200000" stride="4" chunk="2">
         <file name="epr-18598a.15" offset="0x000000" crc="0x3cdcac0f"/>
@@ -3212,6 +3486,26 @@
       <channel index="2" control="brake" rest="0x00"/>
     </analog>
 
+    <setting id="difficulty" store="eeprom" default="2">
+      <byte offset="0x19"/> <byte offset="0x45"/>
+      <check at="0x08" from="0x0a" to="0x34" swap="false" order="le" algo="s32a-add" init="0xdebdec00"/>
+      <check at="0x34" from="0x36" to="0x60" swap="false" order="le" algo="s32a-add" init="0xdebdec00"/>
+      <option value="0" name="Very Easy"/> <option value="1" name="Easy"/>
+      <option value="2" name="Normal"/> <option value="3" name="Hard"/>
+      <option value="4" name="Hardest"/>
+    </setting>
+    <setting id="country" store="eeprom" default="0">
+      <byte offset="0x16"/> <byte offset="0x42"/>
+      <check at="0x08" from="0x0a" to="0x34" swap="false" order="le" algo="s32a-add" init="0xdebdec00"/>
+      <check at="0x34" from="0x36" to="0x60" swap="false" order="le" algo="s32a-add" init="0xdebdec00"/>
+      <option value="0" name="Japan"/> <option value="1" name="USA"/> <option value="2" name="Export"/>
+    </setting>
+    <setting id="laps" store="eeprom" default="0">
+      <byte offset="0x18"/> <byte offset="0x44"/>
+      <check at="0x08" from="0x0a" to="0x34" swap="false" order="le" algo="s32a-add" init="0xdebdec00"/>
+      <check at="0x34" from="0x36" to="0x60" swap="false" order="le" algo="s32a-add" init="0xdebdec00"/>
+      <option value="0" name="Normal"/> <option value="1" name="Long"/>
+    </setting>
     <roms>
       <region name="maincpu" size="0x200000" stride="4" chunk="2">
         <file name="epr-18251a.15" offset="0x000000" crc="0xfdabb40b"/>
@@ -3361,6 +3655,25 @@
       <value name="Credits" address="0x0056ced0"/>
     </outputs>
 
+    <setting id="difficulty" store="eeprom" default="1">
+      <byte offset="0x1d"/> <byte offset="0x59"/>
+      <check at="0x08" from="0x0a" to="0x44" swap="false" order="le" algo="s32a" init="0xdebdeb00" flush="8"/>
+      <check at="0x44" from="0x46" to="0x80" swap="false" order="le" algo="s32a" init="0xdebdeb00" flush="8"/>
+      <option value="0" name="Easy"/> <option value="1" name="Normal"/>
+      <option value="2" name="Hard"/> <option value="3" name="Hardest"/>
+    </setting>
+    <setting id="rounds" store="eeprom" default="0">
+      <byte offset="0x20"/> <byte offset="0x5c"/>
+      <check at="0x08" from="0x0a" to="0x44" swap="false" order="le" algo="s32a" init="0xdebdeb00" flush="8"/>
+      <check at="0x44" from="0x46" to="0x80" swap="false" order="le" algo="s32a" init="0xdebdeb00" flush="8"/>
+      <option value="2" name="2"/> <option value="3" name="3"/> <option value="4" name="4"/> <option value="5" name="5"/>
+    </setting>
+    <setting id="vsrounds" store="eeprom" default="0">
+      <byte offset="0x21"/> <byte offset="0x5d"/>
+      <check at="0x08" from="0x0a" to="0x44" swap="false" order="le" algo="s32a" init="0xdebdeb00" flush="8"/>
+      <check at="0x44" from="0x46" to="0x80" swap="false" order="le" algo="s32a" init="0xdebdeb00" flush="8"/>
+      <option value="2" name="2"/> <option value="3" name="3"/> <option value="4" name="4"/> <option value="5" name="5"/>
+    </setting>
     <roms>
       <region name="maincpu" size="0x200000" stride="4" chunk="2">
         <file name="epr-19061a.15" offset="0x000000" crc="0xc0aebab2"/>
@@ -3499,6 +3812,28 @@
       <channel index="2" control="bank" rest="0x80" reverse="true"/>
     </analog>
 
+    <setting id="difficulty" store="eeprom" default="1">
+      <byte offset="0x0e"/> <byte offset="0x0f"/> <byte offset="0x10"/> <byte offset="0x11"/>
+      <check at="0x00" from="0x02" to="0x38" swap="false" order="le" init="0xffff" xorout="0xffff"/>
+      <option value="0" name="Easy"/> <option value="1" name="Normal"/>
+      <option value="2" name="Hard"/> <option value="3" name="Hardest"/>
+    </setting>
+    <setting id="country" store="eeprom" default="0">
+      <byte offset="0x09"/>
+      <check at="0x00" from="0x02" to="0x38" swap="false" order="le" init="0xffff" xorout="0xffff"/>
+      <option value="0" name="Japan"/> <option value="1" name="USA"/> <option value="2" name="Export"/>
+    </setting>
+    <setting id="laps" store="eeprom" default="1">
+      <byte offset="0x16"/> <byte offset="0x17"/> <byte offset="0x18"/> <byte offset="0x19"/>
+      <check at="0x00" from="0x02" to="0x38" swap="false" order="le" init="0xffff" xorout="0xffff"/>
+      <option value="0" name="1"/> <option value="1" name="2"/> <option value="2" name="3"/> <option value="3" name="4"/> <option value="4" name="5"/> <option value="5" name="6"/> <option value="6" name="7"/> <option value="7" name="8"/> <option value="8" name="9"/> <option value="9" name="10"/>
+    </setting>
+    <!-- Deluxe waits for a motion seat -->
+    <setting id="cabinet" store="eeprom" default="1">
+      <byte offset="0x0a"/>
+      <check at="0x00" from="0x02" to="0x38" swap="false" order="le" init="0xffff" xorout="0xffff"/>
+      <option value="0" name="Deluxe"/> <option value="1" name="Twin"/>
+    </setting>
     <roms>
       <region name="maincpu" size="0x200000" stride="4" chunk="2">
         <file name="epr-18822d.12" offset="0x000000" crc="0x4f435990"/>
@@ -3682,6 +4017,7 @@
       <channel index="2" control="bank" rest="0x80" reverse="true"/>
     </analog>
 
+    <setting id="cabinet"/>
     <roms>
       <region name="maincpu" size="0x200000" stride="4" chunk="2">
         <file name="epr-18744.12" offset="0x000000" crc="0xd19ca47f"/>
@@ -3766,6 +4102,26 @@
       <channel index="2" control="bank" rest="0x80" reverse="true"/>
     </analog>
 
+    <setting id="difficulty" store="eeprom" default="2">
+      <byte offset="0x19"/> <byte offset="0x3d"/>
+      <check at="0x08" from="0x0a" to="0x2c" swap="false" order="le" algo="s32a-add" init="0xdebdec00"/>
+      <check at="0x2c" from="0x2e" to="0x50" swap="false" order="le" algo="s32a-add" init="0xdebdec00"/>
+      <option value="0" name="Very Easy"/> <option value="1" name="Easy"/>
+      <option value="2" name="Normal"/> <option value="3" name="Hard"/>
+      <option value="4" name="Very Hard"/>
+    </setting>
+    <setting id="country" store="eeprom" default="0">
+      <byte offset="0x16"/> <byte offset="0x3a"/>
+      <check at="0x08" from="0x0a" to="0x2c" swap="false" order="le" algo="s32a-add" init="0xdebdec00"/>
+      <check at="0x2c" from="0x2e" to="0x50" swap="false" order="le" algo="s32a-add" init="0xdebdec00"/>
+      <option value="0" name="Japan"/> <option value="1" name="USA"/> <option value="2" name="Export"/>
+    </setting>
+    <setting id="laps" store="eeprom" default="0">
+      <byte offset="0x18"/> <byte offset="0x3c"/>
+      <check at="0x08" from="0x0a" to="0x2c" swap="false" order="le" algo="s32a-add" init="0xdebdec00"/>
+      <check at="0x2c" from="0x2e" to="0x50" swap="false" order="le" algo="s32a-add" init="0xdebdec00"/>
+      <option value="0" name="Standard"/> <option value="1" name="Long"/>
+    </setting>
     <roms>
       <region name="maincpu" size="0x200000" stride="4" chunk="2">
         <file name="epr-20007.12" offset="0x000000" crc="0xf040c108"/>
@@ -3939,6 +4295,27 @@
       <value name="Credits" address="0x00592704"/>
     </outputs>
 
+    <setting id="difficulty" store="eeprom" default="1">
+      <byte offset="0x2a"/> <byte offset="0x5e"/>
+      <check at="0x08" from="0x0a" to="0x3c" swap="false" order="le" algo="s32a-add" init="0xdebdeb00"/>
+      <check at="0x3c" from="0x3e" to="0x70" swap="false" order="le" algo="s32a-add" init="0xdebdeb00"/>
+      <option value="0" name="Easy"/> <option value="1" name="Normal"/>
+      <option value="2" name="Hard"/> <option value="3" name="Very Hard"/>
+    </setting>
+    <setting id="country" store="eeprom" default="0">
+      <byte offset="0x26"/> <byte offset="0x5a"/>
+      <check at="0x08" from="0x0a" to="0x3c" swap="false" order="le" algo="s32a-add" init="0xdebdeb00"/>
+      <check at="0x3c" from="0x3e" to="0x70" swap="false" order="le" algo="s32a-add" init="0xdebdeb00"/>
+      <option value="0" name="Japan"/> <option value="1" name="USA"/> <option value="2" name="Europe"/> <option value="3" name="Korea"/>
+    </setting>
+    <setting id="laps" store="eeprom" default="0">
+      <byte offset="0x2c"/> <byte offset="0x60"/>
+      <check at="0x08" from="0x0a" to="0x3c" swap="false" order="le" algo="s32a-add" init="0xdebdeb00"/>
+      <check at="0x3c" from="0x3e" to="0x70" swap="false" order="le" algo="s32a-add" init="0xdebdeb00"/>
+      <option value="1" name="Normal" also="0x2d=0x03,0x2e=0x03,0x2f=0x02,0x30=0x06,0x31=0x02,0x32=0x02,0x33=0x01,0x34=0x03,0x61=0x03,0x62=0x03,0x63=0x02,0x64=0x06,0x65=0x02,0x66=0x02,0x67=0x01,0x68=0x03"/>
+      <option value="2" name="Long" also="0x2d=0x04,0x2e=0x04,0x2f=0x03,0x30=0x09,0x31=0x03,0x32=0x03,0x33=0x02,0x34=0x04,0x61=0x04,0x62=0x04,0x63=0x03,0x64=0x09,0x65=0x03,0x66=0x03,0x67=0x02,0x68=0x04"/>
+      <option value="3" name="Very Long" also="0x2d=0x06,0x2e=0x06,0x2f=0x04,0x30=0x0c,0x31=0x04,0x32=0x04,0x33=0x02,0x34=0x06,0x61=0x06,0x62=0x06,0x63=0x04,0x64=0x0c,0x65=0x04,0x66=0x04,0x67=0x02,0x68=0x06"/>
+    </setting>
     <roms>
       <region name="maincpu" size="0x200000" stride="4" chunk="2">
         <file name="epr-20124a.15" offset="0x000000" crc="0x74beb8d7"/>
@@ -4087,6 +4464,13 @@
       <input type="buttons3"/>
     </inputs>
 
+    <setting id="difficulty" store="eeprom" default="1">
+      <byte offset="0x11"/> <byte offset="0x2d"/>
+      <check at="0x08" from="0x0a" to="0x24" swap="false" order="le" algo="s32a-add" init="0xdebdeb00"/>
+      <check at="0x24" from="0x26" to="0x40" swap="false" order="le" algo="s32a-add" init="0xdebdeb00"/>
+      <option value="0" name="Easy"/> <option value="1" name="Normal"/>
+      <option value="2" name="Difficult"/> <option value="3" name="More Difficult"/>
+    </setting>
     <roms>
       <region name="maincpu" size="0x200000" stride="4" chunk="2">
         <file name="epr-21285a.15" offset="0x000000" crc="0xbdde5b41"/>
@@ -4431,6 +4815,18 @@
       <pulse name="P2_Damaged" source="P2_Life" edge="fall"/>
     </outputs>
 
+    <setting id="difficulty" store="eeprom" default="3">
+      <byte offset="0x0c"/>
+      <check at="0x00" from="0x02" to="0x2c" swap="false" order="le" init="0xffff" xorout="0xffff"/>
+      <option value="0" name="1 / 8"/> <option value="1" name="2 / 8"/> <option value="2" name="3 / 8"/>
+      <option value="3" name="4 / 8"/> <option value="4" name="5 / 8"/> <option value="5" name="6 / 8"/>
+      <option value="6" name="7 / 8"/> <option value="7" name="8 / 8"/>
+    </setting>
+    <setting id="country" store="eeprom" default="0">
+      <byte offset="0x09"/>
+      <check at="0x00" from="0x02" to="0x2c" swap="false" order="le" init="0xffff" xorout="0xffff"/>
+      <option value="0" name="Japan"/> <option value="1" name="USA"/> <option value="2" name="Export"/>
+    </setting>
     <roms>
       <region name="maincpu" size="0x200000" stride="4" chunk="2">
         <file name="epr-18045a.15" offset="0x000000" crc="0xbfca0314"/>
@@ -4570,6 +4966,27 @@
       <value name="Credits" address="0x0051a5c0"/>
     </outputs>
 
+    <setting id="difficulty" store="backup" default="1">
+      <byte offset="0x3342"/>
+      <check at="0x3302" from="0x3340" to="0x3360" swap="false" order="le"/>
+      <option value="0" name="Easy"/> <option value="1" name="Normal"/>
+      <option value="2" name="Hard"/> <option value="3" name="Hardest"/>
+    </setting>
+    <setting id="country" store="backup" default="1">
+      <byte offset="0x3352"/>
+      <check at="0x3302" from="0x3340" to="0x3360" swap="false" order="le"/>
+      <option value="0" name="Japan"/> <option value="1" name="USA"/> <option value="2" name="Export"/>
+    </setting>
+    <setting id="rounds" store="backup" default="0">
+      <byte offset="0x3340"/>
+      <check at="0x3302" from="0x3340" to="0x3360" swap="false" order="le"/>
+      <option value="2" name="2"/> <option value="3" name="3"/> <option value="4" name="4"/> <option value="5" name="5"/>
+    </setting>
+    <setting id="vsrounds" store="backup" default="0">
+      <byte offset="0x3341"/>
+      <check at="0x3302" from="0x3340" to="0x3360" swap="false" order="le"/>
+      <option value="2" name="2"/> <option value="3" name="3"/> <option value="4" name="4"/> <option value="5" name="5"/>
+    </setting>
     <roms>
       <region name="maincpu" size="0x200000" stride="4" chunk="2">
         <file name="epr-19141.15" offset="0x000000" crc="0xb942ef21"/>
@@ -4717,6 +5134,20 @@
       <channel index="0" control="slide" rest="0x80" reverse="true"/>
     </analog>
 
+    <setting id="difficulty" store="eeprom" default="2">
+      <byte offset="0x19"/> <byte offset="0x39"/>
+      <check at="0x08" from="0x0a" to="0x28" swap="false" order="le" algo="s32a-add" init="0xdebdec00"/>
+      <check at="0x28" from="0x2a" to="0x48" swap="false" order="le" algo="s32a-add" init="0xdebdec00"/>
+      <option value="0" name="Very Easy"/> <option value="1" name="Easy"/> <option value="2" name="Normal"/>
+      <option value="3" name="Hard"/> <option value="4" name="Hardest"/>
+    </setting>
+    <setting id="country" store="eeprom" default="0">
+      <byte offset="0x18"/> <byte offset="0x38"/>
+      <check at="0x08" from="0x0a" to="0x28" swap="false" order="le" algo="s32a-add" init="0xdebdec00"/>
+      <check at="0x28" from="0x2a" to="0x48" swap="false" order="le" algo="s32a-add" init="0xdebdec00"/>
+      <option value="0" name="Japan"/> <option value="1" name="USA"/> <option value="2" name="Export"/>
+      <option value="3" name="Australia"/> <option value="4" name="Korea"/>
+    </setting>
     <roms>
       <region name="maincpu" size="0x200000" stride="4" chunk="2">
         <file name="epr-19963a.15" offset="0x000000" crc="0x89c9cb0d"/>
@@ -4796,6 +5227,19 @@
       <value name="Credits" address="0x00510df0"/>
     </outputs>
 
+    <setting id="difficulty" store="backup" default="1">
+      <byte offset="0x14"/>
+      <option value="1" name="Easy"/> <option value="0" name="Normal"/>
+      <option value="2" name="Hard"/> <option value="3" name="Hardest"/>
+    </setting>
+    <setting id="country" store="backup" default="0">
+      <byte offset="0x1a"/>
+      <option value="0" name="Japan"/> <option value="1" name="USA"/> <option value="2" name="Europe"/>
+    </setting>
+    <setting id="laps" store="backup" default="0">
+      <byte offset="0x1c"/>
+      <option value="0" name="Normal"/> <option value="1" name="Long"/>
+    </setting>
     <roms>
       <region name="maincpu" size="0x200000" stride="4" chunk="2">
         <file name="epr-19155.15" offset="0x000000" crc="0x593952fd"/>
@@ -4851,6 +5295,12 @@
       <value name="Credits" address="0x00511080"/>
     </outputs>
 
+    <setting id="country" store="eeprom" default="0">
+      <byte offset="0x19"/> <byte offset="0x41"/>
+      <check at="0x08" from="0x0a" to="0x30" swap="false" order="le" algo="s32a-add" init="0xdebdeb00" flush="8"/>
+      <check at="0x30" from="0x32" to="0x58" swap="false" order="le" algo="s32a-add" init="0xdebdeb00" flush="8"/>
+      <option value="0" name="Japan"/> <option value="1" name="USA"/> <option value="2" name="Export"/>
+    </setting>
     <roms>
       <region name="maincpu" size="0x200000" stride="4" chunk="2">
         <file name="epr-19489.15" offset="0x000000" crc="0x1df948a7"/>
@@ -4906,6 +5356,23 @@
       <channel index="2" control="brake" rest="0x00"/>
     </analog>
 
+    <setting id="difficulty" store="eeprom" default="1">
+      <byte offset="0x0c"/>
+      <check at="0x00" from="0x02" to="0x24" swap="false" order="le" init="0xffff" xorout="0xffff"/>
+      <option value="1" name="Easy"/> <option value="0" name="Normal"/>
+      <option value="2" name="Hard"/> <option value="3" name="Hardest"/>
+    </setting>
+    <setting id="country" store="eeprom" default="0">
+      <byte offset="0x09"/>
+      <check at="0x00" from="0x02" to="0x24" swap="false" order="le" init="0xffff" xorout="0xffff"/>
+      <option value="0" name="Japan"/> <option value="1" name="USA"/> <option value="2" name="Export"/>
+    </setting>
+    <setting id="laps" store="eeprom" default="0">
+      <byte offset="0x0d"/>
+      <check at="0x00" from="0x02" to="0x24" swap="false" order="le" init="0xffff" xorout="0xffff"/>
+      <option value="0" name="Normal"/> <option value="1" name="Short"/>
+      <option value="2" name="Long"/> <option value="3" name="Longest"/>
+    </setting>
     <roms>
       <region name="maincpu" size="0x200000" stride="4" chunk="2">
         <file name="epr-17888c.12" offset="0x000000" crc="0x3d6808aa"/>
@@ -5201,6 +5668,23 @@
       <channel index="2" control="brake" rest="0x00"/>
     </analog>
 
+    <setting id="difficulty" store="eeprom" default="1">
+      <byte offset="0x0c"/>
+      <check at="0x00" from="0x02" to="0x2c" swap="false" order="le" init="0xffff" xorout="0xffff"/>
+      <option value="1" name="Easy"/> <option value="0" name="Normal"/>
+      <option value="2" name="Hard"/> <option value="3" name="Hardest"/>
+    </setting>
+    <setting id="country" store="eeprom" default="0">
+      <byte offset="0x09"/>
+      <check at="0x00" from="0x02" to="0x2c" swap="false" order="le" init="0xffff" xorout="0xffff"/>
+      <option value="0" name="Japan"/> <option value="1" name="USA"/> <option value="2" name="Export"/>
+    </setting>
+    <setting id="laps" store="eeprom" default="0">
+      <byte offset="0x0d"/>
+      <check at="0x00" from="0x02" to="0x2c" swap="false" order="le" init="0xffff" xorout="0xffff"/>
+      <option value="0" name="Normal"/> <option value="1" name="Short"/>
+      <option value="2" name="Long"/> <option value="3" name="Longest"/>
+    </setting>
     <roms>
       <region name="maincpu" size="0x200000" stride="4" chunk="2">
         <file name="epr-17760.12" offset="0x000000" crc="0x2b5c4321"/>
@@ -5273,6 +5757,23 @@
       <channel index="2" control="brake" rest="0x00"/>
     </analog>
 
+    <setting id="difficulty" store="eeprom" default="1" mask="0x06">
+      <byte offset="0x11"/>
+      <check at="0x08" from="0x10" to="0x80" swap="false" order="le" init="0xffff" xorout="0xffff"/>
+      <option value="2" name="Easy"/> <option value="0" name="Normal"/>
+      <option value="4" name="Hard"/> <option value="6" name="Hardest"/>
+    </setting>
+    <setting id="country" store="eeprom" default="0" mask="0x06">
+      <byte offset="0x10"/>
+      <check at="0x08" from="0x10" to="0x80" swap="false" order="le" init="0xffff" xorout="0xffff"/>
+      <option value="0" name="Japan"/> <option value="2" name="USA"/> <option value="4" name="Export"/>
+    </setting>
+    <setting id="laps" store="eeprom" default="0" mask="0x18">
+      <byte offset="0x11"/>
+      <check at="0x08" from="0x10" to="0x80" swap="false" order="le" init="0xffff" xorout="0xffff"/>
+      <option value="0x00" name="Normal"/> <option value="0x08" name="Short"/>
+      <option value="0x10" name="Long"/> <option value="0x18" name="Grand Prix"/>
+    </setting>
     <roms>
       <region name="maincpu" size="0x200000" stride="4" chunk="2">
         <file name="epr-19570.15" offset="0x000000" crc="0x9d6a1965"/>
@@ -5641,6 +6142,13 @@
       <value name="Credits" address="0x005dcf62"/>
     </outputs>
 
+    <setting id="difficulty" store="eeprom" default="3">
+      <byte offset="0x15"/>
+      <check at="0x08" from="0x10" to="0x58" swap="false" order="le" init="0xffff" xorout="0xffff"/>
+      <option value="0" name="1 / 8"/> <option value="1" name="2 / 8"/> <option value="2" name="3 / 8"/>
+      <option value="3" name="4 / 8"/> <option value="4" name="5 / 8"/> <option value="5" name="6 / 8"/>
+      <option value="6" name="7 / 8"/> <option value="7" name="8 / 8"/>
+    </setting>
     <roms>
       <region name="maincpu" size="0x200000" stride="4" chunk="2">
         <file name="epr-19755a.15" offset="0x000000" crc="0xb80633b9"/>
@@ -5914,6 +6422,18 @@
       <value name="Credits" address="0x00559270"/>
     </outputs>
 
+    <setting id="difficulty" store="backup" default="4">
+      <byte offset="0x20"/> <byte offset="0xa0"/>
+      <option value="0" name="Easiest"/> <option value="1" name="Very Easy"/>
+      <option value="2" name="Easy"/> <option value="3" name="Medium Easy"/>
+      <option value="4" name="Normal"/> <option value="5" name="Medium Hard"/>
+      <option value="6" name="Hard"/> <option value="7" name="Very Hard"/>
+      <option value="8" name="Hardest"/>
+    </setting>
+    <setting id="country" store="backup" default="0">
+      <byte offset="0x1b"/> <byte offset="0x9b"/>
+      <option value="1" name="Japan"/> <option value="0" name="USA"/> <option value="2" name="Export"/>
+    </setting>
     <roms>
       <region name="ioboard" size="0x10000">
         <file name="epr-17181.6" offset="0x000000" crc="0x1add2b82"/>
@@ -6039,6 +6559,25 @@
       <input type="buttons3"/>
     </inputs>
 
+    <setting id="difficulty" store="backup" default="1">
+      <byte offset="0x21"/> <byte offset="0x22d"/>
+      <check at="0x14" from="0x16" to="0x38" swap="false" order="le" algo="s32a" init="0xdebdeb00" flush="8"/>
+      <check at="0x220" from="0x222" to="0x244" swap="false" order="le" algo="s32a" init="0xdebdeb00" flush="8"/>
+      <option value="3" name="Easy"/> <option value="0" name="Normal"/>
+      <option value="1" name="Hard"/> <option value="2" name="Very Hard"/>
+    </setting>
+    <setting id="rounds" store="backup" default="0">
+      <byte offset="0x1b"/> <byte offset="0x227"/>
+      <check at="0x14" from="0x16" to="0x38" swap="false" order="le" algo="s32a" init="0xdebdeb00" flush="8"/>
+      <check at="0x220" from="0x222" to="0x244" swap="false" order="le" algo="s32a" init="0xdebdeb00" flush="8"/>
+      <option value="0x00" name="1" also="0x1d=0x00,0x229=0x00"/> <option value="0x01" name="2" also="0x1d=0x01,0x229=0x01"/> <option value="0x02" name="3" also="0x1d=0x02,0x229=0x02"/> <option value="0x03" name="4" also="0x1d=0x03,0x229=0x03"/> <option value="0x04" name="5" also="0x1d=0x04,0x229=0x04"/>
+    </setting>
+    <setting id="vsrounds" store="backup" default="0">
+      <byte offset="0x1f"/> <byte offset="0x22b"/>
+      <check at="0x14" from="0x16" to="0x38" swap="false" order="le" algo="s32a" init="0xdebdeb00" flush="8"/>
+      <check at="0x220" from="0x222" to="0x244" swap="false" order="le" algo="s32a" init="0xdebdeb00" flush="8"/>
+      <option value="0" name="1"/> <option value="1" name="2"/> <option value="2" name="3"/> <option value="3" name="4"/> <option value="4" name="5"/>
+    </setting>
     <roms>
       <region name="maincpu" size="0x200000" stride="4" chunk="2">
         <file name="epr-18832.15" offset="0x000000" crc="0xb900c332"/>
@@ -6264,6 +6803,26 @@
       <value name="Credits" address="0x005d40a0"/>
     </outputs>
 
+    <setting id="difficulty" store="backup" default="1">
+      <byte offset="0x20"/> <byte offset="0xa0"/>
+      <check at="0x08" from="0x0a" to="0x80" swap="false" order="le"/>
+      <check at="0x88" from="0x8a" to="0x100" swap="false" order="le"/>
+      <option value="0" name="Easy"/> <option value="1" name="Normal"/>
+      <option value="2" name="Hard"/> <option value="3" name="Hardest"/>
+    </setting>
+    <setting id="country" store="backup" default="0">
+      <byte offset="0x1b"/> <byte offset="0x9b"/>
+      <check at="0x08" from="0x0a" to="0x80" swap="false" order="le"/>
+      <check at="0x88" from="0x8a" to="0x100" swap="false" order="le"/>
+      <option value="1" name="Japan"/> <option value="0" name="USA"/> <option value="2" name="Export"/>
+    </setting>
+    <setting id="time" store="backup" default="3">
+      <byte offset="0x21"/> <byte offset="0xa1"/>
+      <check at="0x08" from="0x0a" to="0x80" swap="false" order="le"/>
+      <check at="0x88" from="0x8a" to="0x100" swap="false" order="le"/>
+      <option value="0" name="1:15"/> <option value="1" name="1:30"/> <option value="2" name="1:45"/> <option value="3" name="2:00"/>
+      <option value="4" name="2:15"/> <option value="5" name="2:30"/> <option value="6" name="2:45"/> <option value="7" name="3:00"/>
+    </setting>
     <roms>
       <region name="maincpu" size="0x200000" stride="4" chunk="2">
         <file name="epr-18068a.15" offset="0x000000" crc="0xafc69b54"/>
@@ -6313,6 +6872,19 @@
       <input type="buttons3"/>
     </inputs>
 
+    <setting id="difficulty" store="backup" default="1">
+      <byte offset="0x20"/> <byte offset="0xa0"/>
+      <option value="0" name="Easy"/> <option value="1" name="Normal"/> <option value="2" name="Hard"/>
+    </setting>
+    <setting id="country" store="backup" default="0">
+      <byte offset="0x1b"/> <byte offset="0x9b"/>
+      <option value="1" name="Japan"/> <option value="0" name="USA"/> <option value="2" name="Export"/>
+    </setting>
+    <setting id="time" store="backup" default="2">
+      <byte offset="0x21"/> <byte offset="0xa1"/>
+      <option value="0" name="1:30"/> <option value="1" name="1:45"/> <option value="2" name="2:00"/> <option value="3" name="2:15"/>
+      <option value="4" name="2:30"/> <option value="5" name="2:45"/> <option value="6" name="3:00"/>
+    </setting>
     <roms>
       <region name="maincpu" size="0x200000" stride="4" chunk="2">
         <file name="epr-18068.15" offset="0x000000" crc="0x74a47795"/>
@@ -6369,6 +6941,25 @@
       <channel index="3" control="pitch" rest="0x80" reverse="true"/>
     </analog>
 
+    <setting id="difficulty" store="eeprom" default="2">
+      <byte offset="0x19"/> <byte offset="0x3d"/>
+      <check at="0x08" from="0x0a" to="0x2c" swap="false" order="le" algo="s32a-add" init="0xdebdec00"/>
+      <check at="0x2c" from="0x2e" to="0x50" swap="false" order="le" algo="s32a-add" init="0xdebdec00"/>
+      <option value="0" name="Very Easy"/> <option value="1" name="Easy"/> <option value="2" name="Normal"/>
+      <option value="3" name="Hard"/> <option value="4" name="Hardest"/>
+    </setting>
+    <setting id="country" store="eeprom" default="0">
+      <byte offset="0x16"/> <byte offset="0x3a"/>
+      <check at="0x08" from="0x0a" to="0x2c" swap="false" order="le" algo="s32a-add" init="0xdebdec00"/>
+      <check at="0x2c" from="0x2e" to="0x50" swap="false" order="le" algo="s32a-add" init="0xdebdec00"/>
+      <option value="0" name="Japan"/> <option value="1" name="USA"/> <option value="2" name="Export"/>
+    </setting>
+    <setting id="laps" store="eeprom" default="0">
+      <byte offset="0x18"/> <byte offset="0x3c"/>
+      <check at="0x08" from="0x0a" to="0x2c" swap="false" order="le" algo="s32a-add" init="0xdebdec00"/>
+      <check at="0x2c" from="0x2e" to="0x50" swap="false" order="le" algo="s32a-add" init="0xdebdec00"/>
+      <option value="0" name="Normal"/> <option value="1" name="Long"/>
+    </setting>
     <roms>
       <region name="maincpu" size="0x200000" stride="4" chunk="2">
         <file name="epr-19282a.15" offset="0x000000" crc="0x5df58604"/>
@@ -6462,6 +7053,13 @@
       <input type="buttons3"/>
     </inputs>
 
+    <setting id="difficulty" store="eeprom" default="1">
+      <byte offset="0x15"/> <byte offset="0x29"/>
+      <check at="0x08" from="0x0a" to="0x1c" swap="false" order="le" algo="s32a-add" init="0xdebdeb00"/>
+      <check at="0x1c" from="0x1e" to="0x30" swap="false" order="le" algo="s32a-add" init="0xdebdeb00"/>
+      <option value="0" name="Easy"/> <option value="1" name="Normal"/>
+      <option value="2" name="Hard"/> <option value="3" name="Very Hard"/>
+    </setting>
     <roms>
       <region name="maincpu" size="0x200000" stride="4" chunk="2">
         <file name="epr-20439.15" offset="0x000000" crc="0x10125381"/>
@@ -6565,6 +7163,27 @@
       <channel index="2" control="brake" min="0x30" max="0xa7" rest="0x30"/>
     </analog>
 
+    <setting id="difficulty" store="eeprom" default="1">
+      <byte offset="0x21"/>
+      <check at="0x08" from="0x0a" to="0x80"/>
+      <option value="0" name="Easy"/> <option value="1" name="Normal"/>
+      <option value="2" name="Hard"/> <option value="3" name="Hardest"/>
+    </setting>
+    <setting id="country" store="eeprom" default="2">
+      <byte offset="0x1a"/>
+      <check at="0x08" from="0x0a" to="0x80"/>
+      <option value="0" name="Japan"/> <option value="1" name="USA"/> <option value="2" name="Export"/>
+    </setting>
+    <setting id="mode" default="0">
+      <byte offset="0x22"/>
+      <check at="0x08" from="0x0a" to="0x80"/>
+      <option value="0" name="Normal"/> <option value="1" name="Grand Prix"/>
+    </setting>
+    <setting id="monitor" default="1">
+      <byte offset="0x0a"/>
+      <check at="0x08" from="0x0a" to="0x80"/>
+      <option value="0" name="4:3"/> <option value="1" name="16:9"/>
+    </setting>
     <roms>
       <region name="ioboard" size="0x10000">
         <file name="epr-14869.25" offset="0x000000" crc="0x6187cd7a"/>
@@ -6641,6 +7260,13 @@
       <channel index="1" control="accel" min="0x30" max="0xcd" rest="0x30"/>
       <channel index="2" control="brake" min="0x30" max="0xa7" rest="0x30"/>
     </analog>
+    <!-- 0x0a is advertise sound here -->
+    <setting id="monitor"/>
+    <setting id="country" store="eeprom" default="0">
+      <byte offset="0x1a"/>
+      <check at="0x08" from="0x0a" to="0x80"/>
+      <option value="0" name="Japan"/> <option value="1" name="USA"/> <option value="2" name="Export"/>
+    </setting>
 
     <roms>
       <region name="copro_tables" size="0x40000" stride="4" chunk="2">
@@ -6707,6 +7333,27 @@
       <input type="buttons3"/>
     </inputs>
 
+    <setting id="difficulty" store="eeprom" default="1">
+      <byte offset="0x21"/>
+      <check at="0x08" from="0x0c" to="0x80"/>
+      <option value="0" name="Easy"/> <option value="1" name="Normal"/>
+      <option value="2" name="Hard"/> <option value="3" name="Hardest"/>
+    </setting>
+    <setting id="country" store="eeprom" default="0">
+      <byte offset="0x1a"/>
+      <check at="0x08" from="0x0c" to="0x80"/>
+      <option value="0" name="Japan"/> <option value="1" name="USA"/> <option value="2" name="Export"/>
+    </setting>
+    <setting id="rounds" default="0">
+      <byte offset="0x31"/>
+      <check at="0x08" from="0x0c" to="0x80"/>
+      <option value="2" name="2"/> <option value="3" name="3"/> <option value="4" name="4"/> <option value="5" name="5"/>
+    </setting>
+    <setting id="vsrounds" default="0">
+      <byte offset="0x30"/>
+      <check at="0x08" from="0x0c" to="0x80"/>
+      <option value="2" name="2"/> <option value="3" name="3"/> <option value="4" name="4"/> <option value="5" name="5"/>
+    </setting>
     <roms>
       <region name="ioboard" size="0x10000">
         <file name="epr-14869b.25" offset="0x000000" crc="0x2d093304"/>
@@ -6781,6 +7428,14 @@
       <channel index="5" control="stick2y" min="27" max="227" rest="0x7f"/>
     </analog>
 
+    <setting id="difficulty" store="eeprom" default="2">
+      <byte offset="0x1c"/> <byte offset="0x1e"/> <byte offset="0x1f"/>
+      <byte offset="0x58"/> <byte offset="0x5a"/> <byte offset="0x5b"/>
+      <check at="0x08" from="0x0a" to="0x42" init="0x5a81"/>
+      <check at="0x44" from="0x46" to="0x7e" init="0x5a81"/>
+      <option value="1" name="1 / 5"/> <option value="2" name="2 / 5"/> <option value="3" name="3 / 5"/>
+      <option value="4" name="4 / 5"/> <option value="5" name="5 / 5"/>
+    </setting>
     <roms>
       <region name="ioboard" size="0x10000">
         <file name="epr-14869b.25" offset="0x000000" crc="0x2d093304"/>
@@ -6940,6 +7595,23 @@
       <channel index="2" control="throttle" min="0x01" rest="0x80" reverse="true"/>
     </analog>
 
+    <setting id="difficulty" store="eeprom" default="2">
+      <byte offset="0x17"/> <byte offset="0x53"/>
+      <check at="0x08" from="0x0a" to="0x42" swap="false" order="le" init="0x3a19"/>
+      <check at="0x44" from="0x46" to="0x7e" swap="false" order="le" init="0x3a19"/>
+      <option value="0" name="1"/> <option value="1" name="2"/> <option value="2" name="3"/>
+      <option value="3" name="4"/> <option value="4" name="5"/> <option value="5" name="6"/>
+      <option value="6" name="7"/> <option value="7" name="8"/>
+    </setting>
+    <setting id="time" default="4">
+      <byte offset="0x1d"/> <byte offset="0x59"/>
+      <check at="0x08" from="0x0a" to="0x42" swap="false" order="le" init="0x3a19"/>
+      <check at="0x44" from="0x46" to="0x7e" swap="false" order="le" init="0x3a19"/>
+      <option value="0" name="60s"/> <option value="1" name="75s"/> <option value="2" name="90s"/> <option value="3" name="105s"/> <option value="4" name="120s"/>
+      <option value="5" name="135s"/> <option value="6" name="150s"/> <option value="7" name="165s"/> <option value="8" name="180s"/> <option value="9" name="195s"/>
+      <option value="10" name="210s"/> <option value="11" name="225s"/> <option value="12" name="240s"/> <option value="13" name="255s"/> <option value="14" name="270s"/>
+      <option value="15" name="285s"/> <option value="16" name="300s"/>
+    </setting>
     <roms>
       <region name="ioboard" size="0x10000">
         <file name="epr-16891.6" offset="0x000000" crc="0xa33f84d1"/>
@@ -7268,6 +7940,15 @@
       <channel index="2" control="sticky" rest="0x7f" reverse="true"/>
     </analog>
 
+    <setting id="difficulty" store="backup" default="0">
+      <byte offset="0x2a"/>
+      <option value="0" name="Easy"/> <option value="1" name="Normal"/>
+      <option value="2" name="Hard"/> <option value="3" name="Hardest"/>
+    </setting>
+    <setting id="country" store="backup" default="0">
+      <byte offset="0x5c"/>
+      <option value="0" name="Japan"/> <option value="1" name="USA"/> <option value="2" name="Export"/>
+    </setting>
     <roms>
       <region name="ioboard" size="0x10000">
         <file name="epr-18021.6" offset="0x000000" crc="0x5551837e"/>
@@ -7336,6 +8017,28 @@
       <channel index="4" control="stick2y"/>
       <channel index="5" control="stick2x"/>
     </analog>
+    <setting id="difficulty" store="eeprom" default="2">
+      <byte offset="0x1f"/> <byte offset="0x59"/>
+      <check at="0x06" from="0x0c" to="0x46" order="le"/>
+      <option value="0" name="Very Easy"/> <option value="1" name="Medium Easy"/>
+      <option value="2" name="Normal"/> <option value="3" name="Medium Hard"/>
+      <option value="4" name="Very Hard"/>
+    </setting>
+    <setting id="country" store="eeprom" default="0">
+      <byte offset="0x19"/> <byte offset="0x53"/>
+      <check at="0x06" from="0x0c" to="0x46" order="le"/>
+      <option value="0" name="Japan"/> <option value="1" name="USA"/> <option value="2" name="Export"/>
+      <option value="3" name="Australia"/>
+    </setting>
+    <setting id="time" store="eeprom" default="3">
+      <byte offset="0x23"/> <byte offset="0x5d"/>
+      <check at="0x06" from="0x0c" to="0x46" order="le"/>
+      <option value="0" name="1:00"/> <option value="1" name="1:10"/> <option value="2" name="1:20"/> <option value="3" name="1:30"/>
+      <option value="4" name="1:40"/> <option value="5" name="1:50"/> <option value="6" name="2:00"/> <option value="7" name="2:10"/>
+      <option value="8" name="2:20"/> <option value="9" name="2:30"/> <option value="10" name="2:40"/> <option value="11" name="2:50"/>
+      <option value="12" name="3:00"/> <option value="13" name="3:10"/> <option value="14" name="3:20"/> <option value="15" name="3:30"/>
+      <option value="16" name="3:40"/> <option value="17" name="3:50"/>
+    </setting>
     <roms>
       <region name="crom" stride="8" chunk="2" byte_swap="true">
         <file name="epr-20786.20" offset="0x000000" crc="0xb7c7cffb"/>
@@ -7468,6 +8171,7 @@
       <channel index="4" control="stick2y"/>
       <channel index="5" control="stick2x"/>
     </analog>
+    <setting id="time"/>
     <roms>
       <region name="crom" stride="8" chunk="2" byte_swap="true">
         <file name="epr-20312.20" offset="0x000000" crc="0x9d8b8b58"/>
@@ -7495,6 +8199,23 @@
       <channel index="1" control="accel"/>
       <channel index="2" control="brake"/>
     </analog>
+    <setting id="difficulty" store="eeprom" default="1">
+      <byte offset="0x20"/> <byte offset="0x5a"/>
+      <check at="0x06" from="0x0c" to="0x46" order="le"/>
+      <option value="0" name="Easy"/> <option value="1" name="Normal"/>
+      <option value="2" name="Hard"/> <option value="3" name="Hardest"/>
+    </setting>
+    <setting id="country" store="eeprom" default="0">
+      <byte offset="0x19"/> <byte offset="0x53"/>
+      <check at="0x06" from="0x0c" to="0x46" order="le"/>
+      <option value="1" name="Japan"/> <option value="2" name="USA"/> <option value="3" name="Export"/>
+      <option value="4" name="Australia"/> <option value="5" name="Korea"/>
+    </setting>
+    <setting id="laps" store="eeprom" default="0">
+      <byte offset="0x22"/> <byte offset="0x5c"/>
+      <check at="0x06" from="0x0c" to="0x46" order="le"/>
+      <option value="0" name="Sprint"/> <option value="1" name="Grand Prix"/> <option value="2" name="Endurance"/>
+    </setting>
     <roms>
       <region name="crom" stride="8" chunk="2" byte_swap="true">
         <file name="epr-20864a.20" offset="0x000000" crc="0x5250f3a8"/>
@@ -7659,6 +8380,20 @@
       <channel index="1" control="accel"/>
       <channel index="2" control="brake"/>
     </analog>
+    <setting id="difficulty" store="eeprom" default="8">
+      <byte offset="0x1e"/>
+      <check at="0x06" from="0x0c" to="0x44" order="le" init="0x5a81"/>
+      <option value="0x00" name="1"/>  <option value="0x10" name="2"/>  <option value="0x20" name="3"/>  <option value="0x30" name="4"/>
+      <option value="0x40" name="5"/>  <option value="0x50" name="6"/>  <option value="0x60" name="7"/>  <option value="0x70" name="8"/>
+      <option value="0x80" name="9"/>  <option value="0x90" name="10"/> <option value="0xa0" name="11"/> <option value="0xb0" name="12"/>
+      <option value="0xc0" name="13"/> <option value="0xd0" name="14"/> <option value="0xe0" name="15"/> <option value="0xf0" name="16"/>
+    </setting>
+    <setting id="country" store="eeprom" default="2">
+      <byte offset="0x19"/>
+      <check at="0x06" from="0x0c" to="0x44" order="le" init="0x5a81"/>
+      <option value="0" name="Japan"/> <option value="1" name="USA"/> <option value="2" name="Export"/>
+      <option value="3" name="Australia"/>
+    </setting>
     <roms>
       <region name="crom" stride="8" chunk="2" byte_swap="true">
         <file name="epr-21065a.20" offset="0x000000" crc="0x3223db1a"/>
@@ -7836,6 +8571,13 @@
       <channel index="1" control="accel"/>
       <channel index="2" control="brake"/>
     </analog>
+    <setting id="difficulty" store="eeprom" default="2">
+      <byte offset="0x28"/> <byte offset="0x62"/>
+      <check at="0x06" from="0x0c" to="0x46" order="le"/>
+      <option value="0" name="Very Easy"/> <option value="1" name="Easy"/>
+      <option value="2" name="Normal"/> <option value="3" name="Hard"/>
+      <option value="4" name="Very Hard"/>
+    </setting>
     <roms>
       <region name="crom" stride="8" chunk="2" byte_swap="true">
         <file name="epr-22906.20" offset="0x000000" crc="0x7f6426fc"/>
@@ -7913,6 +8655,16 @@
       <channel index="1" control="accel"/>
       <channel index="2" control="brake"/>
     </analog>
+    <!-- No difficulty item; the stage time rates (60-119, higher is easier) stand in -->
+    <setting id="difficulty" store="eeprom" default="2">
+      <byte offset="0x29"/> <byte offset="0x63"/>
+      <check at="0x06" from="0x0c" to="0x46" order="le"/>
+      <option value="0x74" name="Very Easy" also="0x28=0x54,0x2b=0x5a,0x2a=0x73,0x62=0x54,0x65=0x5a,0x64=0x73"/>
+      <option value="0x6b" name="Easy" also="0x28=0x4d,0x2b=0x53,0x2a=0x6a,0x62=0x4d,0x65=0x53,0x64=0x6a"/>
+      <option value="0x61" name="Normal" also="0x28=0x46,0x2b=0x4b,0x2a=0x60,0x62=0x46,0x65=0x4b,0x64=0x60"/>
+      <option value="0x5a" name="Hard" also="0x28=0x41,0x2b=0x46,0x2a=0x59,0x62=0x41,0x65=0x46,0x64=0x59"/>
+      <option value="0x53" name="Very Hard" also="0x28=0x3c,0x2b=0x41,0x2a=0x53,0x62=0x3c,0x65=0x41,0x64=0x53"/>
+    </setting>
     <roms>
       <!-- Hand written SEGA labels in this form:  TITLE: QQ  ROM NO: IC17  CHECK SUM: 551B  9/12-'99 -->
       <region name="crom" stride="8" chunk="2" byte_swap="true">
@@ -8022,6 +8774,28 @@
       <input type="joystick2"/>
       <input type="fighting"/>
     </inputs>
+    <setting id="difficulty" store="backup" default="2">
+      <byte offset="0x5d"/>
+      <require offset="0x00" bytes="45530000 41470000"/>
+      <option value="0" name="Very Easy"/> <option value="1" name="Easy"/>
+      <option value="2" name="Normal"/> <option value="3" name="Hard"/>
+      <option value="4" name="Very Hard"/>
+    </setting>
+    <setting id="country" store="backup" default="0">
+      <byte offset="0x6c"/>
+      <require offset="0x00" bytes="45530000 41470000"/>
+      <option value="0" name="Japan"/> <option value="1" name="USA"/> <option value="2" name="Export"/> <option value="3" name="Asia"/>
+    </setting>
+    <setting id="rounds" store="backup" default="0">
+      <byte offset="0x59"/>
+      <require offset="0x00" bytes="45530000 41470000"/>
+      <option value="2" name="2"/> <option value="3" name="3"/> <option value="4" name="4"/> <option value="5" name="5"/>
+    </setting>
+    <setting id="vsrounds" store="backup" default="1">
+      <byte offset="0x58"/>
+      <require offset="0x00" bytes="45530000 41470000"/>
+      <option value="2" name="2"/> <option value="3" name="3"/> <option value="4" name="4"/> <option value="5" name="5"/>
+    </setting>
     <roms>
       <region name="crom" stride="8" chunk="2" byte_swap="true">
         <file name="epr-20599a.20" offset="0x000000" crc="0x9df02ab9"/>
@@ -8125,6 +8899,19 @@
       <channel index="2" control="brake"/>
       <channel index="3" control="brake"/>
     </analog>
+    <setting id="difficulty" store="eeprom" default="4">
+      <byte offset="0x1f"/> <byte offset="0x59"/>
+      <check at="0x06" from="0x0c" to="0x46" order="le"/>
+      <option value="0x14" name="+20 Sec"/> <option value="0x0f" name="+15 Sec"/>
+      <option value="0x0a" name="+10 Sec"/> <option value="0x05" name="+5 Sec"/>
+      <option value="0x00" name="Normal"/> <option value="0xfb" name="-5 Sec"/>
+      <option value="0xf6" name="-10 Sec"/>
+    </setting>
+    <setting id="laps" store="eeprom" default="1">
+      <byte offset="0x27"/> <byte offset="0x61"/>
+      <check at="0x06" from="0x0c" to="0x46" order="le"/>
+      <option value="3" name="3 Stages"/> <option value="4" name="4 Stages"/> <option value="5" name="5 Stages"/>
+    </setting>
     <roms>
       <region name="crom" stride="8" chunk="2" byte_swap="true">
         <file name="epr-20396b.20" offset="0x000000" crc="0x9623dea7"/>
@@ -8239,6 +9026,20 @@
       <flag name="P2_GunMotor" source="P2_Trigger"/>
       <pulse name="P2_CtmRecoil" source="P2_Trigger" edge="rise"/>
     </outputs>
+    <setting id="difficulty" store="eeprom" default="4">
+      <byte offset="0x1e"/> <byte offset="0x58"/>
+      <check at="0x06" from="0x0c" to="0x44" order="le" xorout="0x1f37"/>
+      <option value="0x00" name="1"/> <option value="0x20" name="2"/>
+      <option value="0x40" name="3"/> <option value="0x60" name="4"/>
+      <option value="0x80" name="5"/> <option value="0xa0" name="6"/>
+      <option value="0xc0" name="7"/> <option value="0xe0" name="8"/>
+    </setting>
+    <setting id="country" store="eeprom" default="0">
+      <byte offset="0x19"/> <byte offset="0x53"/>
+      <check at="0x06" from="0x0c" to="0x44" order="le" xorout="0x1f37"/>
+      <option value="1" name="Japan"/> <option value="2" name="USA"/> <option value="3" name="Export"/>
+      <option value="4" name="Australia"/>
+    </setting>
     <roms>
       <region name="crom" stride="8" chunk="2" byte_swap="true">
         <file name="epr-21486.20" offset="0x000000" crc="0x64de433f"/>
@@ -8310,6 +9111,31 @@
       <channel index="1" control="accel"/>
       <channel index="2" control="brake"/>
     </analog>
+    <setting id="difficulty" store="eeprom" default="7">
+      <byte offset="0x1e"/>
+      <check at="0x06" from="0x0c" to="0x44" order="le" init="0x5a81"/>
+      <option value="0x00" name="1"/>  <option value="0x10" name="2"/>  <option value="0x20" name="3"/>  <option value="0x30" name="4"/>
+      <option value="0x40" name="5"/>  <option value="0x50" name="6"/>  <option value="0x60" name="7"/>  <option value="0x70" name="8"/>
+      <option value="0x80" name="9"/>  <option value="0x90" name="10"/> <option value="0xa0" name="11"/> <option value="0xb0" name="12"/>
+      <option value="0xc0" name="13"/> <option value="0xd0" name="14"/> <option value="0xe0" name="15"/> <option value="0xf0" name="16"/>
+    </setting>
+    <setting id="country" store="eeprom" default="0">
+      <byte offset="0x19"/>
+      <check at="0x06" from="0x0c" to="0x44" order="le" init="0x5a81"/>
+      <option value="0" name="Japan"/> <option value="1" name="USA"/> <option value="2" name="Export"/>
+      <option value="3" name="Australia"/>
+    </setting>
+    <setting id="laps" store="eeprom" default="1">
+      <byte offset="0x30"/>
+      <check at="0x06" from="0x0c" to="0x44" order="le" init="0x5a81"/>
+      <option value="0" name="Short"/> <option value="1" name="Normal"/> <option value="2" name="Long"/> <option value="3" name="Longest"/>
+    </setting>
+    <setting id="car" store="eeprom" default="0">
+      <byte offset="0x2c"/>
+      <check at="0x06" from="0x0c" to="0x44" order="le" init="0x5a81"/>
+      <option value="6" name="None"/> <option value="0" name="McLaren"/> <option value="1" name="Skyline"/> <option value="2" name="Ferrari"/>
+      <option value="3" name="Porsche"/> <option value="4" name="Mazda"/> <option value="5" name="Sauber"/>
+    </setting>
     <roms>
       <region name="crom" stride="8" chunk="2" byte_swap="true">
         <file name="epr-19890b.20" offset="0x000000" crc="0x9c16c3cc"/>
@@ -8412,6 +9238,19 @@
       <flag name="P2_GunMotor" source="P2_Trigger"/>
       <pulse name="P2_CtmRecoil" source="P2_Trigger" edge="rise"/>
     </outputs>
+    <setting id="difficulty" store="eeprom" default="7">
+      <byte offset="0x1e"/>
+      <check at="0x06" from="0x0c" to="0x44" order="le" init="0x5a81"/>
+      <option value="0x00" name="1"/>  <option value="0x10" name="2"/>  <option value="0x20" name="3"/>  <option value="0x30" name="4"/>
+      <option value="0x40" name="5"/>  <option value="0x50" name="6"/>  <option value="0x60" name="7"/>  <option value="0x70" name="8"/>
+      <option value="0x80" name="9"/>  <option value="0x90" name="10"/> <option value="0xa0" name="11"/> <option value="0xb0" name="12"/>
+      <option value="0xc0" name="13"/> <option value="0xd0" name="14"/> <option value="0xe0" name="15"/> <option value="0xf0" name="16"/>
+    </setting>
+    <setting id="country" store="eeprom" default="0">
+      <byte offset="0x19"/>
+      <check at="0x06" from="0x0c" to="0x44" order="le" init="0x5a81"/>
+      <option value="0" name="Japan"/> <option value="1" name="USA"/> <option value="2" name="Export"/> <option value="3" name="Australia"/>
+    </setting>
     <roms>
       <region name="crom" stride="8" chunk="2" byte_swap="true">
         <file name="epr-19936a.20" offset="0x000000" crc="0x2f1ca664"/>
@@ -8509,6 +9348,24 @@
       <channel index="0" control="sticky" reverse="true"/>
       <channel index="1" control="stick2y" reverse="true"/>
     </analog>
+    <setting id="difficulty" store="eeprom" default="7">
+      <byte offset="0x1e"/>
+      <check at="0x06" from="0x0c" to="0x44" order="le" init="0x5a81"/>
+      <option value="0x00" name="1"/>  <option value="0x10" name="2"/>  <option value="0x20" name="3"/>  <option value="0x30" name="4"/>
+      <option value="0x40" name="5"/>  <option value="0x50" name="6"/>  <option value="0x60" name="7"/>  <option value="0x70" name="8"/>
+      <option value="0x80" name="9"/>  <option value="0x90" name="10"/> <option value="0xa0" name="11"/> <option value="0xb0" name="12"/>
+      <option value="0xc0" name="13"/> <option value="0xd0" name="14"/> <option value="0xe0" name="15"/> <option value="0xf0" name="16"/>
+    </setting>
+    <setting id="country" store="eeprom" default="1">
+      <byte offset="0x19"/>
+      <check at="0x06" from="0x0c" to="0x44" order="le" init="0x5a81"/>
+      <option value="1" name="USA"/> <option value="2" name="Export"/> <option value="3" name="Australia"/>
+    </setting>
+    <setting id="mode" store="eeprom" default="0">
+      <byte offset="0x22"/>
+      <check at="0x06" from="0x0c" to="0x44" order="le" init="0x5a81"/>
+      <option value="0" name="Normal"/> <option value="1" name="Christmas"/>
+    </setting>
     <roms>
       <region name="crom" stride="8" chunk="2" byte_swap="true">
         <file name="epr-21434.20" offset="0x000000" crc="0x18f8626a"/>
@@ -8555,41 +9412,6 @@
     </roms>
   </game>
 
-  <game name="mgtrkbad" parent="magtruck" board="model3" protection="315-5881" key="0x29266e45">
-    <!--
-      Original bad ROM set. EPROMs 18 and 20 are corrupted, causing attract
-      mode to stop rendering; a patch fixes this. A correct dump exists, but
-      new MAME ROM sets are slow to propagate, so the old set is kept.
-    -->
-    <title>Magical Truck Adventure</title>
-    <version>Japan</version>
-    <manufacturer>Sega</manufacturer>
-    <year>1998</year>
-    <model3 step="2.1"/>
-    <inputs>
-      <input type="common"/>
-      <input type="magtruck"/>
-    </inputs>
-    <analog>
-      <channel index="0" control="sticky" reverse="true"/>
-      <channel index="1" control="stick2y" reverse="true"/>
-    </analog>
-    <roms>
-      <region name="crom" stride="8" chunk="2" byte_swap="true">
-        <file name="epr-21434.20" offset="0x000000" crc="0xe028d7ca"/>
-        <file name="epr-21436.19" offset="0x000002" crc="0x22bcbca3"/>
-        <!-- file offset="2" name="epr-21436.19" crc32="0x22BCBCA3" - same data as EPR-21436 in MAGTRUCK -->
-        <file name="epr-21433.18" offset="0x000004" crc="0x60aa9d76"/>
-        <file name="epr-21435.17" offset="0x000006" crc="0x9b169446"/>
-        <!-- file offset="6" name="epr-21435.17" crc32="0x9B169446" - same data as EPR-21435 in MAGTRUCK -->
-        <!-- Fixes the bad ROM dump that stops attract mode rendering -->
-        <patch offset="0x091a34" value="0x917f0068" bits="32" endian="big"/>
-        <!-- Enables region change (remove the patch to return to the Japan region) -->
-        <patch offset="0x14b25c" value="0x38600001" bits="32" endian="big"/>
-      </region>
-    </roms>
-  </game>
-
   <game name="oceanhun" board="model3" protection="315-5881" key="0x292b6a01">
     <title>The Ocean Hunter</title>
     <version>Japan, Revision A</version>
@@ -8607,6 +9429,18 @@
       <channel index="2" control="p1y" reverse="true"/>
       <channel index="3" control="p2y" reverse="true"/>
     </analog>
+    <setting id="difficulty" store="eeprom" default="1">
+      <byte offset="0x1f"/> <byte offset="0x59"/>
+      <check at="0x06" from="0x0c" to="0x46" order="le"/>
+      <option value="0" name="Easy"/> <option value="1" name="Normal"/>
+      <option value="2" name="Hard"/> <option value="3" name="Hardest"/>
+    </setting>
+    <setting id="country" store="eeprom" default="0">
+      <byte offset="0x19"/> <byte offset="0x53"/>
+      <check at="0x06" from="0x0c" to="0x46" order="le"/>
+      <option value="1" name="Japan"/> <option value="2" name="USA"/> <option value="3" name="Export"/>
+      <option value="0" name="Universe"/> <option value="4" name="Australia"/> <option value="5" name="Korea"/>
+    </setting>
     <roms>
       <region name="crom" stride="8" chunk="2" byte_swap="true">
         <file name="epr-21117a.20" offset="0x000000" crc="0x2ee5b67d"/>
@@ -8715,6 +9549,17 @@
       <channel index="1" control="accel"/>
       <channel index="2" control="brake"/>
     </analog>
+    <setting id="difficulty" store="eeprom" default="1">
+      <byte offset="0x20"/> <byte offset="0x5a"/>
+      <check at="0x06" from="0x0c" to="0x46" order="le"/>
+      <option value="0" name="Easy"/> <option value="1" name="Normal"/>
+      <option value="2" name="Hard"/> <option value="3" name="Hardest"/>
+    </setting>
+    <setting id="laps" store="eeprom" default="0">
+      <byte offset="0x22"/> <byte offset="0x5c"/>
+      <check at="0x06" from="0x0c" to="0x46" order="le"/>
+      <option value="0" name="Sprint"/> <option value="1" name="Grand Prix"/> <option value="2" name="Endurance"/>
+    </setting>
     <roms>
       <region name="crom" stride="8" chunk="2" byte_swap="true">
         <file name="epr-19691.20" offset="0x000000" crc="0x83523b89"/>
@@ -9078,6 +9923,18 @@
       <channel index="0" control="sticky" reverse="true"/>
       <channel index="1" control="stickx" reverse="true"/>
     </analog>
+    <setting id="country" store="eeprom" default="0">
+      <byte offset="0x19"/> <byte offset="0x53"/>
+      <check at="0x06" from="0x0c" to="0x46" order="le"/>
+      <option value="0" name="Japan"/> <option value="2" name="Export"/>
+      <option value="3" name="Korea"/> <option value="4" name="Australia"/>
+    </setting>
+    <setting id="time" store="eeprom" default="0">
+      <byte offset="0x1f"/> <byte offset="0x59"/>
+      <check at="0x06" from="0x0c" to="0x46" order="le"/>
+      <option value="0" name="30s"/> <option value="1" name="35s"/> <option value="2" name="40s"/> <option value="3" name="45s"/>
+      <option value="4" name="50s"/> <option value="5" name="55s"/> <option value="6" name="60s"/>
+    </setting>
     <roms>
       <region name="crom" stride="8" chunk="2" byte_swap="true">
         <file name="epr-20355.20" offset="0x000000" crc="0x7a784e67"/>
@@ -9146,6 +10003,19 @@
       <input type="joystick1"/>
       <input type="spikeout"/>
     </inputs>
+    <setting id="difficulty" store="eeprom" default="2">
+      <byte offset="0x20"/> <byte offset="0x5a"/>
+      <check at="0x06" from="0x0c" to="0x46" order="le"/>
+      <option value="0" name="Easiest"/> <option value="1" name="Easy"/>
+      <option value="2" name="Normal"/> <option value="3" name="Hard"/>
+      <option value="4" name="Hardest"/>
+    </setting>
+    <setting id="country" store="eeprom" default="2">
+      <byte offset="0x19"/> <byte offset="0x53"/>
+      <check at="0x06" from="0x0c" to="0x46" order="le"/>
+      <option value="1" name="Japan"/> <option value="2" name="USA"/> <option value="3" name="Export"/>
+      <option value="0" name="International"/> <option value="4" name="Australia"/> <option value="5" name="Korea"/>
+    </setting>
     <roms>
       <region name="crom" stride="8" chunk="2" byte_swap="true">
         <file name="epr-21656.20" offset="0x000000" crc="0xbd2aaf64"/>
@@ -9225,6 +10095,19 @@
       <input type="joystick1"/>
       <input type="spikeout"/>
     </inputs>
+    <setting id="difficulty" store="eeprom" default="2">
+      <byte offset="0x20"/> <byte offset="0x5a"/>
+      <check at="0x06" from="0x0c" to="0x46" order="le"/>
+      <option value="0" name="Easiest"/> <option value="1" name="Easy"/>
+      <option value="2" name="Normal"/> <option value="3" name="Hard"/>
+      <option value="4" name="Hardest"/>
+    </setting>
+    <setting id="country" store="eeprom" default="2">
+      <byte offset="0x19"/> <byte offset="0x53"/>
+      <check at="0x06" from="0x0c" to="0x46" order="le"/>
+      <option value="1" name="Japan"/> <option value="2" name="USA"/> <option value="3" name="Export"/>
+      <option value="0" name="International"/> <option value="4" name="Australia"/> <option value="5" name="Korea"/>
+    </setting>
     <roms>
       <region name="crom" stride="8" chunk="2" byte_swap="true">
         <file name="epr-21217c.20" offset="0x000000" crc="0xea8c30ce"/>
@@ -9311,6 +10194,13 @@
       <channel index="1" control="accel"/>
       <channel index="2" control="brake"/>
     </analog>
+    <setting id="difficulty" store="eeprom" default="2" mask="0x38">
+      <byte offset="0x18"/>
+      <check at="0x0a" from="0x10" to="0x80" order="le" init="0xffff" xorout="0xffff"/>
+      <option value="0x18" name="Very Easy"/> <option value="0x20" name="Easy"/>
+      <option value="0x00" name="Normal"/> <option value="0x08" name="Hard"/>
+      <option value="0x10" name="Very Hard"/>
+    </setting>
     <roms>
       <region name="crom" stride="8" chunk="2" byte_swap="true">
         <file name="epr-20635.20" offset="0x000000" crc="0x7937473f"/>
@@ -9393,6 +10283,7 @@
       <channel index="1" control="accel"/>
       <channel index="2" control="brake"/>
     </analog>
+    <setting id="difficulty"/>
     <roms>
       <region name="crom" stride="8" chunk="2" byte_swap="true">
         <file name="ic20.20" offset="0x000000" crc="0x5cc4fea1"/>
@@ -9427,6 +10318,7 @@
       <channel index="1" control="accel"/>
       <channel index="2" control="brake"/>
     </analog>
+    <setting id="difficulty"/>
     <roms>
       <region name="crom" stride="8" chunk="2" byte_swap="true">
         <file name="prog0.20" offset="0x000000" crc="0xa904227d"/>
@@ -9527,6 +10419,19 @@
       <channel index="0" control="sticky"/>
       <channel index="1" control="stickx"/>
     </analog>
+    <setting id="difficulty" store="eeprom" default="2">
+      <byte offset="0x18"/>
+      <check at="0x0a" from="0x10" to="0x80" order="le" init="0xffff" xorout="0xffff"/>
+      <option value="0x00" name="Very Easy"/> <option value="0x08" name="Easy"/>
+      <option value="0x10" name="Normal"/> <option value="0x18" name="Hard"/>
+      <option value="0x20" name="Very Hard"/>
+    </setting>
+    <setting id="country" store="eeprom" default="2" mask="0x70">
+      <byte offset="0x19"/>
+      <check at="0x0a" from="0x10" to="0x80" order="le" init="0xffff" xorout="0xffff"/>
+      <option value="0x00" name="Japan"/> <option value="0x10" name="USA"/> <option value="0x40" name="Export"/>
+      <option value="0x20" name="Australia"/> <option value="0x30" name="Korea"/>
+    </setting>
     <roms>
       <region name="crom" stride="8" chunk="2" byte_swap="true">
         <file name="epr-21382a.20" offset="0x000000" crc="0x69baf117"/>
@@ -9694,6 +10599,27 @@
       <input type="joystick2"/>
       <input type="fighting"/>
     </inputs>
+    <setting id="difficulty" store="backup" default="1">
+      <byte offset="0x1e005"/>
+      <require offset="0x1e050" bytes="45534147 41474553"/>
+      <option value="0" name="Easy"/> <option value="1" name="Normal"/>
+      <option value="2" name="Hard"/> <option value="3" name="Hardest"/>
+    </setting>
+    <setting id="country" store="backup" default="0">
+      <byte offset="0x1e01d"/>
+      <require offset="0x1e050" bytes="45534147 41474553"/>
+      <option value="0" name="Japan"/> <option value="1" name="USA"/> <option value="2" name="Export"/> <option value="3" name="Asia"/>
+    </setting>
+    <setting id="rounds" store="backup" default="0">
+      <byte offset="0x1e001"/>
+      <require offset="0x1e050" bytes="45534147 41474553"/>
+      <option value="2" name="2"/> <option value="3" name="3"/> <option value="4" name="4"/> <option value="5" name="5"/>
+    </setting>
+    <setting id="vsrounds" store="backup" default="1">
+      <byte offset="0x1e000"/>
+      <require offset="0x1e050" bytes="45534147 41474553"/>
+      <option value="2" name="2"/> <option value="3" name="3"/> <option value="4" name="4"/> <option value="5" name="5"/>
+    </setting>
     <roms>
       <region name="crom" stride="8" chunk="2" byte_swap="true">
         <file name="epr-19230d.20" offset="0x000000" crc="0x43c08240"/>
@@ -9852,6 +10778,24 @@
       <input type="common"/>
       <input type="twin_joysticks"/>
     </inputs>
+    <setting id="difficulty" store="eeprom" default="9">
+      <byte offset="0x1e"/>
+      <check at="0x06" from="0x0c" to="0x44" order="le" init="0x5a81"/>
+      <option value="0x00" name="1"/>  <option value="0x10" name="2"/>  <option value="0x20" name="3"/>  <option value="0x30" name="4"/>
+      <option value="0x40" name="5"/>  <option value="0x50" name="6"/>  <option value="0x60" name="7"/>  <option value="0x70" name="8"/>
+      <option value="0x80" name="9"/>  <option value="0x90" name="10"/> <option value="0xa0" name="11"/> <option value="0xb0" name="12"/>
+      <option value="0xc0" name="13"/> <option value="0xd0" name="14"/> <option value="0xe0" name="15"/> <option value="0xf0" name="16"/>
+    </setting>
+    <setting id="rounds" store="eeprom" default="0">
+      <byte offset="0x28"/> <byte offset="0x2b"/>
+      <check at="0x06" from="0x0c" to="0x44" order="le" init="0x5a81"/>
+      <option value="0" name="1"/> <option value="1" name="2"/> <option value="2" name="3"/> <option value="3" name="4"/> <option value="4" name="5"/>
+    </setting>
+    <setting id="vsrounds" store="eeprom" default="1">
+      <byte offset="0x2a"/>
+      <check at="0x06" from="0x0c" to="0x44" order="le" init="0x5a81"/>
+      <option value="0" name="1"/> <option value="1" name="2"/> <option value="2" name="3"/> <option value="3" name="4"/> <option value="4" name="5"/>
+    </setting>
     <roms>
       <region name="crom" stride="8" chunk="2" byte_swap="true">
         <file name="epr-20686b.20" offset="0x000000" crc="0x3ea4de9f"/>
@@ -9986,6 +10930,23 @@
       <input type="joystick2"/>
       <input type="soccer"/>
     </inputs>
+    <setting id="difficulty" store="eeprom" default="1">
+      <byte offset="0x1e"/> <byte offset="0x58"/>
+      <check at="0x06" from="0x0c" to="0x46" order="le"/>
+      <option value="0" name="Easy"/> <option value="1" name="Normal"/>
+      <option value="2" name="Hard"/> <option value="3" name="Hardest"/>
+    </setting>
+    <setting id="country" store="eeprom" default="1">
+      <byte offset="0x19"/> <byte offset="0x53"/>
+      <check at="0x06" from="0x0c" to="0x46" order="le"/>
+      <option value="1" name="USA"/> <option value="0" name="Export"/>
+    </setting>
+    <setting id="time" store="eeprom" default="3">
+      <byte offset="0x27"/> <byte offset="0x61"/> <byte offset="0x26"/> <byte offset="0x60"/>
+      <check at="0x06" from="0x0c" to="0x46" order="le"/>
+      <option value="0" name="1:15"/> <option value="1" name="1:30"/> <option value="2" name="1:45"/> <option value="3" name="2:00"/>
+      <option value="4" name="2:15"/> <option value="5" name="2:30"/> <option value="6" name="2:45"/> <option value="7" name="3:00"/>
+    </setting>
     <roms>
       <region name="crom" stride="8" chunk="2" byte_swap="true">
         <file name="epr-20470.20" offset="0x000000" crc="0x2f62b292"/>
@@ -10103,6 +11064,24 @@
       <input type="joystick2"/>
       <input type="soccer"/>
     </inputs>
+    <setting id="difficulty" store="eeprom" default="1">
+      <byte offset="0x1e"/> <byte offset="0x58"/>
+      <check at="0x06" from="0x0c" to="0x46" order="le"/>
+      <option value="0" name="Easy"/> <option value="1" name="Normal"/>
+      <option value="2" name="Hard"/> <option value="3" name="Hardest"/>
+    </setting>
+    <setting id="country" store="eeprom" default="0">
+      <byte offset="0x19"/> <byte offset="0x53"/>
+      <check at="0x06" from="0x0c" to="0x46" order="le"/>
+      <option value="0" name="Japan"/> <option value="1" name="USA"/> <option value="3" name="Export"/>
+      <option value="2" name="Australia"/>
+    </setting>
+    <setting id="time" store="eeprom" default="3">
+      <byte offset="0x27"/> <byte offset="0x61"/> <byte offset="0x26"/> <byte offset="0x60"/>
+      <check at="0x06" from="0x0c" to="0x46" order="le"/>
+      <option value="0" name="1:15"/> <option value="1" name="1:30"/> <option value="2" name="1:45"/> <option value="3" name="2:00"/>
+      <option value="4" name="2:15"/> <option value="5" name="2:30"/> <option value="6" name="2:45"/> <option value="7" name="3:00"/>
+    </setting>
     <roms>
       <region name="crom" stride="8" chunk="2" byte_swap="true">
         <file name="epr-20920.20" offset="0x000000" crc="0x428d05fc"/>
@@ -10206,6 +11185,23 @@
       <input type="joystick2"/>
       <input type="soccer"/>
     </inputs>
+    <setting id="difficulty" store="eeprom" default="1">
+      <byte offset="0x1e"/> <byte offset="0x58"/>
+      <check at="0x06" from="0x0c" to="0x46" order="le"/>
+      <option value="0" name="Easy"/> <option value="1" name="Normal"/>
+      <option value="2" name="Hard"/> <option value="3" name="Hardest"/>
+    </setting>
+    <setting id="country" store="eeprom" default="2">
+      <byte offset="0x19"/> <byte offset="0x53"/>
+      <check at="0x06" from="0x0c" to="0x46" order="le"/>
+      <option value="0" name="Japan"/> <option value="1" name="USA"/> <option value="2" name="Export"/>
+    </setting>
+    <setting id="time" store="eeprom" default="3">
+      <byte offset="0x27"/> <byte offset="0x61"/> <byte offset="0x26"/> <byte offset="0x60"/>
+      <check at="0x06" from="0x0c" to="0x46" order="le"/>
+      <option value="0" name="1:15"/> <option value="1" name="1:30"/> <option value="2" name="1:45"/> <option value="3" name="2:00"/>
+      <option value="4" name="2:15"/> <option value="5" name="2:30"/> <option value="6" name="2:45"/> <option value="7" name="3:00"/>
+    </setting>
     <roms>
       <region name="crom" stride="8" chunk="2" byte_swap="true">
         <file name="epr-21538b.20" offset="0x000000" crc="0xb3f0ce2a"/>

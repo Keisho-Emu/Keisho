@@ -22,6 +22,7 @@
 #include <pugixml.hpp>
 
 #include <algorithm>
+#include <cctype>
 #include <charconv>
 #include <cstdio>
 #include <filesystem>
@@ -324,6 +325,110 @@ constexpr u32 kModel3RamSize = 0x00800000;
     return false;
 }
 
+/// A <setting> element: id="difficulty|country", store="eeprom|backup",
+/// default= (index of the factory option), mask= (its bits, default 0xff), then <byte offset=/> per copy,
+/// <check at= from= to= swap= order="be|le" algo="crc16|s32a|s32a-add|dataeast|sum8|sum16"
+/// init= xorout= flush= pad=/> per checksum, and <option value= name= also=/>,
+/// difficulty easiest first. One with no options lets a clone decline its
+/// parent's.
+[[nodiscard]] bool parse_setting(const pugi::xml_node& node, SettingSpec* out, const char* context)
+{
+    out->id = node.attribute("id").value();
+    // Keisho sets monitor and cabinet itself.
+    const auto& ids = Config::kGameSettings;
+    if (out->id != "monitor" && out->id != "cabinet" && std::find(ids.begin(), ids.end(), out->id) == ids.end()) {
+        SM2_ERROR("%s: <setting> id '%s' is not a known setting", context, out->id.c_str());
+        return false;
+    }
+    const std::string_view store = node.attribute("store").as_string("eeprom");
+    if (store == "eeprom")      { out->store = SettingSpec::Store::Eeprom; }
+    else if (store == "backup") { out->store = SettingSpec::Store::Backup; }
+    else {
+        SM2_ERROR("%s: <setting> store '%s' is not eeprom or backup", context,
+                  node.attribute("store").value());
+        return false;
+    }
+    out->mask = static_cast<u8>(std::strtoul(node.attribute("mask").as_string("0xff"), nullptr, 0));
+    for (const pugi::xml_node byte : node.children("byte")) {
+        out->offsets.push_back(static_cast<u32>(std::strtoul(byte.attribute("offset").value(), nullptr, 0)));
+    }
+    for (const pugi::xml_node check : node.children("check")) {
+        SettingSpec::Check c;
+        c.at         = static_cast<u32>(std::strtoul(check.attribute("at").value(), nullptr, 0));
+        c.from       = static_cast<u32>(std::strtoul(check.attribute("from").value(), nullptr, 0));
+        c.to         = static_cast<u32>(std::strtoul(check.attribute("to").value(), nullptr, 0));
+        c.swap       = check.attribute("swap").as_bool(true);
+        c.big_endian = std::string_view(check.attribute("order").as_string("be")) != "le";
+        const std::string_view algo = check.attribute("algo").as_string("crc16");
+        if (algo == "crc16")         { c.algo = SettingSpec::Check::Algo::Crc16; }
+        else if (algo == "s32a")     { c.algo = SettingSpec::Check::Algo::S32a; }
+        else if (algo == "s32a-add") { c.algo = SettingSpec::Check::Algo::S32aAdd; }
+        else if (algo == "dataeast") { c.algo = SettingSpec::Check::Algo::DataEast; }
+        else if (algo == "sum8")     { c.algo = SettingSpec::Check::Algo::Sum8; }
+        else if (algo == "sum16")    { c.algo = SettingSpec::Check::Algo::Sum16; }
+        else {
+            SM2_ERROR("%s: <setting> check algo '%s' is not crc16, s32a, s32a-add, dataeast, sum8 or sum16", context,
+                      check.attribute("algo").value());
+            return false;
+        }
+        c.init   = static_cast<u32>(std::strtoul(check.attribute("init").as_string("0"), nullptr, 0));
+        c.xorout = static_cast<u16>(std::strtoul(check.attribute("xorout").as_string("0"), nullptr, 0));
+        c.flush  = check.attribute("flush").as_uint();
+        c.pad    = check.attribute("pad").as_uint();
+        if (c.to <= c.from || (c.at >= c.from && c.at < c.to)) {
+            SM2_ERROR("%s: <setting> check at %#x over %#x..%#x is malformed", context, c.at,
+                      c.from, c.to);
+            return false;
+        }
+        out->checks.push_back(c);
+    }
+    for (const pugi::xml_node require : node.children("require")) {
+        std::vector<u8> bytes;
+        std::string     hex;
+        for (const char c : std::string_view(require.attribute("bytes").value())) {
+            if (std::isxdigit(static_cast<unsigned char>(c)) != 0) hex += c;
+        }
+        if (hex.empty() || hex.size() % 2 != 0) {
+            SM2_ERROR("%s: <setting> require bytes '%s' is not whole hex bytes", context,
+                      require.attribute("bytes").value());
+            return false;
+        }
+        for (usize i = 0; i < hex.size(); i += 2) {
+            bytes.push_back(static_cast<u8>(std::strtoul(hex.substr(i, 2).c_str(), nullptr, 16)));
+        }
+        out->signatures.emplace_back(static_cast<u32>(std::strtoul(require.attribute("offset").value(), nullptr, 0)),
+                                   std::move(bytes));
+    }
+    for (const pugi::xml_node option : node.children("option")) {
+        SettingSpec::Option entry;
+        entry.value = static_cast<u8>(std::strtoul(option.attribute("value").as_string("0"), nullptr, 0));
+        entry.name  = option.attribute("name").value();
+        // also="0x334f=0x0d,0x3352=0x80": offset=value pairs.
+        std::string_view also = option.attribute("also").value();
+        while (!also.empty()) {
+            const size_t comma = also.find(',');
+            const std::string pair(also.substr(0, comma));
+            also = comma == std::string_view::npos ? std::string_view() : also.substr(comma + 1);
+            const size_t equals = pair.find('=');
+            if (equals == std::string::npos) {
+                SM2_ERROR("%s: <setting> option '%s' has a bad also= pair '%s'", context, entry.name.c_str(),
+                          pair.c_str());
+                return false;
+            }
+            entry.also.emplace_back(static_cast<u32>(std::strtoul(pair.c_str(), nullptr, 0)),
+                                    static_cast<u8>(std::strtoul(pair.c_str() + equals + 1, nullptr, 0)));
+        }
+        out->options.push_back(std::move(entry));
+    }
+    out->default_option = node.attribute("default").as_uint();
+    if (!out->offsets.empty() && out->default_option >= out->options.size()) {
+        SM2_ERROR("%s: <setting> default %u is not one of its %zu options", context,
+                  out->default_option, out->options.size());
+        return false;
+    }
+    return true;
+}
+
 /// The <model3> element: step="1.0|1.5|2.0|2.1" (required), mpeg_board=
 /// "dsb1|dsb2", drive_board="wheel|joystick|billboard|ski",
 /// audio="stereo|quad-front-rear|quad-mix", and netboard and centre_letterbox,
@@ -596,6 +701,15 @@ bool GameDatabase::load(const std::string& path)
                 return false;
             }
             declared.model3.insert(game.name);
+        }
+
+        for (const pugi::xml_node setting_node : game_node.children("setting")) {
+            SettingSpec setting;
+            if (!parse_setting(setting_node, &setting, context.c_str())) {
+                return false;
+            }
+            declared.settings.insert(game.name + ":" + setting.id);
+            game.settings.push_back(std::move(setting));
         }
 
         game.title        = game_node.child_value("title");
@@ -1105,6 +1219,9 @@ bool GameDatabase::merge_clones(const Declarations& declared)
         }
         if (game.start1_bit == 0) { game.start1_bit = parent.start1_bit; }
         if (declared.model3.count(game.name) == 0) { game.model3 = parent.model3; }
+        for (const SettingSpec& setting : parent.settings) {
+            if (declared.settings.count(game.name + ":" + setting.id) == 0) game.settings.push_back(setting);
+        }
 
         // Inherit the wheel action-button placement unless the clone gave its
         // own. The default (player one's IN1 nibble) reads as "not specified".

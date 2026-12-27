@@ -1886,7 +1886,7 @@ u32 *Geometrizer::geo_direct_data(GeoState *geo, u32 opcode, u32 *input)
 
 	/* read in the attributes */
 	u32  attr;
-	while (((attr = *input++) & 3) != 0)
+	while (geo_words_left(input) >= 10 && ((attr = *input++) & 3) != 0)
 	{
 		/* push attributes */
 		model2_3d_push(raster, attr & 0x00ffffff);
@@ -1966,6 +1966,7 @@ u32 *Geometrizer::geo_texture_data(GeoState *geo, u32 opcode, u32 *input)
 
 	/* get the count */
 	u32 count = *input++;
+	count = std::min(count, geo_words_left(input));
 
 	/* push the count */
 	model2_3d_push(raster, count);
@@ -1992,20 +1993,21 @@ u32 *Geometrizer::geo_polygon_data(GeoState *geo, u32 opcode, u32 *input)
 	if (address & 0x01000000)
 	{
 		/* Fast polygon RAM */
-		p = &geo->polygon_ram1[address & 0x7fff];
+		p = geo->polygon_ram1.data();
 	}
 	else
 	{
 		/* Slow Polygon RAM */
-		p = &geo->polygon_ram0[address & 0x7fff];
+		p = geo->polygon_ram0.data();
 	}
 
 	/* read the count */
 	count = *input++;
+	count = std::min(count, geo_words_left(input));
 
-	/* move the data */
+	/* move the data; the RAM address wraps at 32K words */
 	for (i = 0; i < count; i++)
-		*p++ = *input++;
+		p[(address + i) & 0x7fff] = *input++;
 
 	return input;
 }
@@ -2018,10 +2020,11 @@ u32 *Geometrizer::geo_texture_parameters(GeoState *geo, u32 opcode, u32 *input)
 	(void)opcode;
 
 	/* read in the index */
-	index = (*input++) >> 2;
+	index = ((*input++) >> 2) & 0x1f;
 
 	/* read in the conut */
 	count = *input++;
+	count = std::min(count, geo_words_left(input) / 2);
 
 	for (i = 0; i < count; i++)
 	{
@@ -2168,6 +2171,7 @@ u32 *Geometrizer::geo_data_mem_push(GeoState *geo, u32 opcode, u32 *input)
 u32 *Geometrizer::geo_test(GeoState *geo, u32 opcode, u32 *input)
 {
 	u32      data, blocks, address, count, checksum, i;
+	bool     fifo_ok = true;
 
 	(void)opcode;
 
@@ -2180,20 +2184,26 @@ u32 *Geometrizer::geo_test(GeoState *geo, u32 opcode, u32 *input)
 		{
 			/* TODO: Set Red LED on */
 			SM2_WARN("SEGA GEO: FIFO Test failed\n");
+			fifo_ok = false;
 		}
 
 		data <<= 1;
 	}
 
+	// Not a real test packet (stale display list): end the frame here.
+	if (!fifo_ok)
+		return m_bufferram + m_bufferram_words;
+
 	/* get the number of checksums we have to run */
 	blocks = *input++;
+	blocks = std::min(blocks, geo_words_left(input) / 3);
 
 	for (i = 0; i < blocks; i++)
 	{
 		u32  sum_even, sum_odd, j;
 
 		/* read in the address */
-		address = (*input++) & 0x7fffff;
+		address = (*input++) & geo->polygon_rom_mask;
 
 		/* read in the count */
 		count = *input++;
@@ -2275,6 +2285,7 @@ u32 *Geometrizer::geo_log_data(GeoState *geo, u32 opcode, u32 *input)
 
 	/* get the count */
 	count = *input++;
+	count = std::min(count, geo_words_left(input));
 
 	/* push the count */
 	model2_3d_push(raster, count << 2);
@@ -2326,6 +2337,7 @@ u32 *Geometrizer::geo_code_upload(GeoState *geo, u32 opcode, u32 *input)
 
 	/* read in the count */
 	count = *input++;
+	count = std::min(count, geo_words_left(input) / 3);
 
 	for (i = 0; i < count; i++)
 	{
@@ -2419,6 +2431,12 @@ u32 *Geometrizer::geo_process_command(GeoState *geo, u32 opcode, u32 *input, boo
 	}
 
 	return input;
+}
+
+u32 Geometrizer::geo_words_left(const u32 *input) const
+{
+	const u32 *end = m_bufferram + m_bufferram_words;
+	return input < end ? static_cast<u32>(end - input) : 0;
 }
 
 void Geometrizer::geo_parse()

@@ -200,6 +200,14 @@ void Kit::icon(ImDrawList* list, Icon which, ImVec2 c, float side, ImU32 col, fl
             }
             break;
         }
+        case Icon::Sliders:
+            for (int i = 0; i < 3; ++i) {
+                const float y = -0.5f + 0.5f * static_cast<float>(i);
+                const float x = i == 1 ? 0.3f : -0.3f;
+                line(-0.8f, y, 0.8f, y);
+                list->AddCircleFilled(P(x, y), side * 0.12f, col);
+            }
+            break;
         case Icon::Info:
             list->AddCircle(P(0.0f, 0.0f), side * 0.46f, col, 0, w);
             line(0.0f, -0.1f, 0.0f, 0.55f);

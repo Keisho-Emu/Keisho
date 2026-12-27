@@ -174,6 +174,11 @@ public:
     virtual void load_nvram()                                      = 0;
     virtual void save_nvram() const                                = 0;
 
+    /// The battery-backed stores the program keeps its settings in, as the
+    /// board holds them: the 93C46 EEPROM and the backup SRAM.
+    enum class Store { Eeprom, Backup };
+    [[nodiscard]] virtual std::span<u8> store(Store which) = 0;
+
     /// Snapshot the whole machine into `out` / restore it from `data`, only
     /// between frames. Return false on error (or if unsupported), leaving the
     /// machine untouched on a failed load.

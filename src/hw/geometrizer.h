@@ -298,6 +298,7 @@ private:
     void render_frame_start();
 
     void geo_parse();
+    u32  geo_words_left(const u32* input) const;
     u32* geo_process_command(GeoState* geo, u32 opcode, u32* input, bool* end_code);
 
     void geo_parse_np_ns(GeoState* geo, u32* input, u32 count);

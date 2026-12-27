@@ -25,6 +25,7 @@
 #include "core/profiler.h"
 #include "core/types.h"
 #include "hw/comm_udp.h"
+#include "hw/game_settings.h"
 #include "hw/m1audio.h"
 #include "hw/m2comm.h"
 #include "hw/machine_factory.h"
@@ -370,6 +371,12 @@ void print_usage()
         "      --log-level <l> trace, debug, info, warning or error\n"
         "      --no-vsync      Present without waiting for vertical blank\n"
         "      --nvram <dir>   Directory for saves: NVRAM and EEPROM images\n"
+        "      --difficulty <level>  Set the game's test-menu difficulty before boot:\n"
+        "                      easiest, easy, normal, hard, hardest, or a level number\n"
+        "      --country <name>  Set the game's test-menu country before boot, by the\n"
+        "                      name its menu shows (japan, usa, export...) or a number\n"
+        "      --setting <id>=<value>  Set another test-menu setting before boot\n"
+        "                      (mode, laps, rounds, vsrounds, time, blood, car), by name or number\n"
         "      --render-scale <n>  Internal 3D render scale, 1..8 (default 1 =\n"
         "                      native, 8 = ~4K). GPU backends only; native under\n"
         "                      software; auto-reduced if the GPU cannot allocate it\n"
@@ -632,6 +639,13 @@ void print_usage()
             out->given.model2_bezel_dir = true;
         } else if (takes_value("--model3-bezel-dir", &out->config.model3_bezel_dir)) {
             out->given.model3_bezel_dir = true;
+        } else if (takes_value("--difficulty", &out->config.setting_overrides["difficulty"])) {
+            // handled
+        } else if (takes_value("--country", &out->config.setting_overrides["country"])) {
+            // handled
+        } else if (std::string setting; takes_value("--setting", &setting)) {
+            const size_t equals = setting.find('=');
+            if (equals != std::string::npos) out->config.setting_overrides[setting.substr(0, equals)] = setting.substr(equals + 1);
         } else if (takes_value("--nvram", &out->config.nvram_dir)) {
             out->given.nvram_dir = true;
         } else if (takes_value("--screenshot-dir", &out->config.screenshot_dir)) {
@@ -735,6 +749,69 @@ void print_usage()
     return shared != kSharedFamily.end() ? shared->second : parent;
 }
 
+/// The option of `spec` a word names: an option's name, a number, or for
+/// difficulty easiest, easy, normal, hard, hardest. Nothing for empty or unknown.
+[[nodiscard]] std::optional<sm2::u32> setting_option(const sm2::rom::SettingSpec& spec, std::string word)
+{
+    const sm2::u32 last = static_cast<sm2::u32>(spec.options.size() - 1);
+    const auto lower = [](std::string text) {
+        std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        return text;
+    };
+    word = lower(word);
+    if (word.empty()) return std::nullopt;
+    const auto by_name = [&]() -> std::optional<sm2::u32> {
+        for (sm2::u32 i = 0; i <= last; ++i) {
+            if (lower(spec.options[i].name) == word) return i;
+        }
+        return std::nullopt;
+    };
+    // A difficulty number is a level index; elsewhere "3" is an option's name.
+    if (spec.id != "difficulty") {
+        if (const auto named = by_name()) return named;
+    }
+    char*               end   = nullptr;
+    const unsigned long index = std::strtoul(word.c_str(), &end, 10);
+    if (end != word.c_str() && *end == '\0') return std::min(static_cast<sm2::u32>(index), last);
+    if (const auto named = by_name()) return named;
+    // Games that name their export region Europe (Super GT, Over Rev).
+    if (spec.id == "country" && word == "export") return setting_option(spec, "europe");
+    if (spec.id == "difficulty") {
+        const sm2::u32 known = spec.default_option;
+        if (word == "easiest") return 0u;
+        if (word == "easy") return known / 2;
+        if (word == "normal") return known;
+        if (word == "hard") return known + (last - known + 1) / 2;
+        if (word == "hardest") return last;
+    }
+    return std::nullopt;
+}
+
+/// The option of `spec` to set for `game`: --difficulty / --country, else its
+/// per-game choice, else the default for every game; nothing leaves the
+/// game's own setting.
+[[nodiscard]] std::optional<sm2::u32> wanted_setting(const sm2::rom::GameSpec&    game,
+                                                     const sm2::rom::SettingSpec& spec,
+                                                     const sm2::Config&           config)
+{
+    if (const auto given = config.setting_overrides.find(spec.id);
+        given != config.setting_overrides.end() && !given->second.empty()) {
+        return setting_option(spec, given->second);
+    }
+    // The game's 16:9 squeezes Keisho's own widescreen.
+    if (spec.id == "monitor") {
+        return setting_option(spec, config.aspect_mode == sm2::AspectMode::Stretch ? "16:9" : "4:3");
+    }
+    if (spec.id == "cabinet") return spec.default_option;
+    if (const auto by_id = config.game_settings.find(spec.id); by_id != config.game_settings.end()) {
+        if (const auto found = by_id->second.find(game_family(game)); found != by_id->second.end()) {
+            return std::min(found->second, static_cast<sm2::u32>(spec.options.size() - 1));
+        }
+    }
+    const auto fallback = config.setting_defaults.find(spec.id);
+    return fallback != config.setting_defaults.end() ? setting_option(spec, fallback->second) : std::nullopt;
+}
+
 /// "Sega Rally Championship - Twin/DX" -> "Sega Rally Championship".
 [[nodiscard]] std::string game_title_without_cabinet(std::string title)
 {
@@ -784,6 +861,12 @@ struct LoadedMachine {
     sm2::hw::Model2Original* machine_orig = nullptr;
     sm2::hw::Model1*         machine_m1   = nullptr;
     sm2::hw::model3::Model3* machine_m3   = nullptr;
+
+    /// Settings still to set, as {index into game.settings, option}: the store
+    /// was blank at load, so they are set once the program has written its
+    /// factory block, then the machine reboots.
+    std::vector<std::pair<sm2::usize, sm2::u32>> pending_settings;
+    sm2::u32 pending_tries = 0;  ///< Once a second, for two minutes.
 
     sm2::cpu::i960::I960* main_cpu    = nullptr;
     sm2::hw::SoundBoard*  sound_board = nullptr;
@@ -884,7 +967,7 @@ struct LoadedMachine {
 [[nodiscard]] std::optional<LoadedMachine> load_game(sm2::rom::GameDatabase& database,
                                                      const std::string& rom_path,
                                                      const std::string& game_name,
-                                                     const std::string& nvram_dir,
+                                                     const sm2::Config& config,
                                                      bool               log_unmapped,
                                                      sm2::rom::LoadError* error = nullptr)
 {
@@ -940,9 +1023,20 @@ struct LoadedMachine {
         return std::nullopt;
     }
 
-    out.machine_owner->set_nvram_directory(nvram_dir);
+    out.machine_owner->set_nvram_directory(config.nvram_dir);
     out.machine_owner->set_log_unmapped(log_unmapped);
     out.machine_owner->load_nvram();
+    for (usize i = 0; i < out.game.settings.size(); ++i) {
+        const rom::SettingSpec& spec = out.game.settings[i];
+        if (!spec.present()) continue;
+        const std::optional<u32> option = wanted_setting(out.game, spec, config);
+        if (!option) continue;
+        if (hw::apply_setting(*out.machine_owner, spec, *option) == hw::SettingResult::NotReady) {
+            out.pending_settings.emplace_back(i, *option);
+        } else {
+            SM2_INFO("%s: %s", spec.id.c_str(), spec.options[*option].name.c_str());
+        }
+    }
     // init() resets before the NVRAM is in place, so reset again to let the
     // program read the settings it saved last time.
     out.machine_owner->reset();
@@ -1274,6 +1368,8 @@ int main(int argc, char** argv)
     options.config.game_volume           = from_file.game_volume;
     options.config.music_volume          = from_file.music_volume;
     options.config.game_volumes          = from_file.game_volumes;
+    options.config.game_settings         = from_file.game_settings;
+    options.config.setting_defaults      = from_file.setting_defaults;
     options.config.outputs_network      = from_file.outputs_network;
     options.config.outputs_network_port = from_file.outputs_network_port;
     options.config.outputs_windows      = from_file.outputs_windows;
@@ -1492,7 +1588,7 @@ int main(int argc, char** argv)
     std::optional<LoadedMachine> loaded;
     if (!options.rom_path.empty()) {
         loaded = load_game(database, options.rom_path, options.game,
-                           options.config.nvram_dir, options.log_unmapped);
+                           options.config, options.log_unmapped);
         if (!loaded.has_value()) {
             return 1;
         }
@@ -2110,6 +2206,12 @@ int main(int argc, char** argv)
                         default: break;
                     }
                 }
+                for (const rom::SettingSpec& spec : game.settings) {
+                    if (!spec.present() || use.settings.count(spec.id) != 0) continue;
+                    for (const rom::SettingSpec::Option& option : spec.options) {
+                        use.settings[spec.id].push_back(option.name);
+                    }
+                }
                 use.gears = use.gears || game.gearbox || game.shift_buttons;
                 use.vr    = std::max(use.vr, static_cast<u32>(game.vr_button_count));
                 use.gate  = use.gate || game.gearbox;
@@ -2387,6 +2489,13 @@ int main(int argc, char** argv)
                     entry.name   = stem;
                     entry.title  = match->title;
                     entry.system = system_label(bucket);
+                    entry.family = game_family(*match);
+                    for (const rom::SettingSpec& spec : match->settings) {
+                        if (!spec.present()) continue;
+                        for (const rom::SettingSpec::Option& option : spec.options) {
+                            entry.settings[spec.id].push_back(option.name);
+                        }
+                    }
                     if (const auto cover_it = local_covers.find(stem); cover_it != local_covers.end()) {
                         entry.local_art_paths.push_back(cover_it->second);
                     }
@@ -2620,6 +2729,28 @@ int main(int argc, char** argv)
                     continue;
                 }
                 scripted_keys.push_back({static_cast<u64>(std::strtoull(ms_text.c_str(), nullptr, 10)) * 1000000ULL, key});
+            }
+        }
+        // KEISHO_INPUT_SCRIPT="<frame>:<port>:<mask>[:<frames>],...": cabinet
+        // inputs held low from that frame (port 0-2 = in0-in2, mask in hex,
+        // default 12 frames). For walking a test menu unattended; off when unset.
+        struct ScriptedInput {
+            u32 frame;
+            u32 port;
+            u8  mask;
+            u32 frames;
+        };
+        std::vector<ScriptedInput> scripted_inputs;
+        if (const char* script = std::getenv("KEISHO_INPUT_SCRIPT"); script != nullptr && script[0] != '\0') {
+            std::string_view rest(script);
+            while (!rest.empty()) {
+                const size_t comma = rest.find(',');
+                const std::string step(rest.substr(0, comma));
+                rest = comma == std::string_view::npos ? std::string_view() : rest.substr(comma + 1);
+                unsigned frame = 0, port = 0, mask = 0, frames = 12;
+                if (std::sscanf(step.c_str(), "%u:%u:%x:%u", &frame, &port, &mask, &frames) >= 3 && port < 3) {
+                    scripted_inputs.push_back({frame, port, static_cast<u8>(mask), frames});
+                }
             }
         }
         bool return_to_picker_requested = false;  ///< Set by the exit key; unload + picker.
@@ -3129,6 +3260,27 @@ int main(int argc, char** argv)
                         frames_presented, options.coin_at, loaded->game.start1_bit);
                     machine_any->inputs().in0 &= static_cast<u8>(~press.in0);
                     machine_any->inputs().in1 &= static_cast<u8>(~press.in1);
+                }
+                for (const ScriptedInput& scripted : scripted_inputs) {
+                    if (frames_presented < scripted.frame || frames_presented >= scripted.frame + scripted.frames) continue;
+                    hw::Inputs& in = machine_any->inputs();
+                    u8& port = scripted.port == 0 ? in.in0 : scripted.port == 1 ? in.in1 : in.in2;
+                    port &= static_cast<u8>(~scripted.mask);
+                }
+                if (loaded.has_value() && !loaded->pending_settings.empty() && frames_presented % 60 == 0) {
+                    bool applied = false;
+                    std::erase_if(loaded->pending_settings, [&](const std::pair<usize, u32>& pending) {
+                        const rom::SettingSpec& spec = loaded->game.settings[pending.first];
+                        const hw::SettingResult set  = hw::apply_setting(*machine_any, spec, pending.second);
+                        if (set == hw::SettingResult::Applied) {
+                            SM2_INFO("%s: %s, rebooting to read it", spec.id.c_str(),
+                                     spec.options[pending.second].name.c_str());
+                            applied = true;
+                        }
+                        return set != hw::SettingResult::NotReady;
+                    });
+                    if (applied) machine_any->reset();
+                    if (++loaded->pending_tries >= 120) loaded->pending_settings.clear();
                 }
 
                 if (machine_iface) {
@@ -3733,12 +3885,12 @@ int main(int argc, char** argv)
                                             && std::filesystem::is_regular_file(pick_path, pick_ec);
                 if (is_direct_archive) {
                     chosen = load_game(database, pick_path.string(), {},
-                                       options.config.nvram_dir, options.log_unmapped,
+                                       options.config, options.log_unmapped,
                                        &load_error);
                 } else if (const std::optional<std::filesystem::path> archive =
                                find_set_archive(database, options.config, *pick)) {
                     chosen = load_game(database, archive->string(), *pick,
-                                       options.config.nvram_dir, options.log_unmapped,
+                                       options.config, options.log_unmapped,
                                        &load_error);
                 } else {
                     load_error.message = "Its archive is no longer in the ROM folder.";
@@ -3779,7 +3931,7 @@ int main(int argc, char** argv)
                 }
                 rom::LoadError               load_error;
                 std::optional<LoadedMachine> dropped =
-                    load_game(database, path.string(), {}, options.config.nvram_dir,
+                    load_game(database, path.string(), {}, options.config,
                               options.log_unmapped, &load_error);
                 if (!dropped.has_value()) {
                     const rom::GameSpec* spec =
@@ -4043,6 +4195,18 @@ int main(int argc, char** argv)
 
         if (machine_any) {
             machine_any->save_nvram();
+            // KEISHO_DUMP_STORES=<dir>: the EEPROM and backup RAM exactly as the
+            // board holds them, for finding test-menu settings; off when unset.
+            if (const char* dir = std::getenv("KEISHO_DUMP_STORES"); dir != nullptr && dir[0] != '\0') {
+                for (const auto& [which, name] : {std::pair{hw::Machine::Store::Eeprom, "eeprom.bin"},
+                                                  std::pair{hw::Machine::Store::Backup, "backup.bin"}}) {
+                    const std::span<u8> bytes = machine_any->store(which);
+                    if (std::FILE* f = std::fopen((std::filesystem::path(dir) / name).string().c_str(), "wb")) {
+                        std::fwrite(bytes.data(), 1, bytes.size(), f);
+                        std::fclose(f);
+                    }
+                }
+            }
         }
         if (machine_iface) {
             machine_iface->log_unmapped_summary();

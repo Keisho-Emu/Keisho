@@ -357,6 +357,44 @@ or later still load, and sm2-emu's `.sm2state` files are converted to
 `.kstate` the first time Keisho finds them; states from this build won't load
 in older ones.
 
+### Game settings
+
+Keisho can change a game's test-menu settings before it starts, the way an
+arcade operator would. It writes them into the game's saved settings (EEPROM
+or backup RAM) and fixes the checksums. By default every game is set to
+**Easy** difficulty and the **Export** country. Some games have more:
+
+| Setting | Games |
+|---|---|
+| Rounds to win | Virtua Fighter 1–3, Fighting Vipers 1–2, Sonic the Fighters, Dead or Alive, Last Bronx, Virtual On 1–2 |
+| Race length | Daytona USA 1–2, Sega Rally, Touring Car, Super GT 24h, Indy 500, Motor Raid, Wave Runner, Over Rev, Manx TT, Scud Race, Le Mans 24, Harley-Davidson |
+| Play mode | Virtua Racing and Virtua Formula (Grand Prix), Virtua Fighter 2 (Version 2.1), Magical Truck (Christmas), Air Walkers (big heads) |
+| Time limit | Virtua Striker 1–2, Wing War, Air Walkers, Sega Bass Fishing, Ski Champ |
+| Blood colour | The House of the Dead |
+| Special car | Le Mans 24 |
+
+Choose them on the **Gameplay** tab or in the game list, above Play. "Game
+setting" leaves a game's own test menu alone. From the command line:
+
+```sh
+./build/bin/keisho --difficulty hardest --country usa scud.zip
+./build/bin/keisho --setting rounds=3 --setting vsrounds=5 vf.zip
+```
+
+- `--difficulty`: easiest, easy, normal, hard, hardest, or a level number.
+- `--country`: the name the menu shows (japan, usa, export...) or a number.
+- `--setting <id>=<value>`: mode, laps, rounds, vsrounds, time, blood or car,
+  with an option's name or number.
+
+Keisho also sets two things itself. Virtua Racing's monitor is 4:3, because
+Keisho does its own widescreen (16:9 only with Stretch). Manx TT uses the
+Twin cabinet, because there is no motion seat to wait for.
+
+On a game's first start, it writes its factory settings; Keisho then changes
+them and restarts it once. Last Bronx and Star Wars Arcade save nothing until
+their test menu has been opened once. Each game's details are in
+`data/games.xml` (`<setting>`).
+
 ### Rewind
 
 With **Rewind** on (System tab, or `rewind = true`), holding `Backspace` steps

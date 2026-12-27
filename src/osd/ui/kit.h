@@ -70,7 +70,7 @@ public:
     /// colours and need no image.
     enum class Icon {
         None, Display, Audio, Input, Keyboard, Link, Folder, Disk, Gear, Info,
-        Chevron, Reload, Check, Cross, Question
+        Chevron, Reload, Check, Cross, Question, Sliders
     };
 
     struct Tab {

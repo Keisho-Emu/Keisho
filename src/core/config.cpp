@@ -399,8 +399,9 @@ const std::string& android_assets_directory() { return g_android_assets_dir; }
 namespace {
 
 /// The sections named after the overlay's tabs; any other is a game family's.
-constexpr std::array<const char*, 8> kTabSections = {
-    "video", "audio", "paths", "gamepad", "wheel", "lightgun", "network", "system",
+constexpr std::array<const char*, 17> kTabSections = {
+    "video", "audio", "paths",  "gamepad",  "wheel", "lightgun", "network", "system",
+    "difficulty", "country", "mode", "laps", "rounds", "vsrounds", "time", "blood", "car",
 };
 
 /// What a pad1_*/pad2_*/touch_hidden key did to `layout`.
@@ -1167,6 +1168,22 @@ bool load_config(const std::string& path, Config* out, std::vector<std::string>*
             if (!parse_bool(value, &out->surround)) {
                 bad_value();
             }
+        } else if (key.rfind("default_", 0) == 0
+                   && std::find_if(Config::kGameSettings.begin(), Config::kGameSettings.end(), [&](const char* id) {
+                          return key.compare(8, std::string::npos, id) == 0;
+                      }) != Config::kGameSettings.end()) {
+            out->setting_defaults[key.substr(8)] = value;
+        } else if (const size_t under = key.find('_');
+                   under != std::string::npos && under + 1 < key.size()
+                   && std::find_if(Config::kGameSettings.begin(), Config::kGameSettings.end(), [&](const char* id) {
+                          return key.compare(0, under, id) == 0;
+                      }) != Config::kGameSettings.end()) {
+            u32 option = 0;
+            if (parse_u32(value, &option)) {
+                out->game_settings[key.substr(0, under)][key.substr(under + 1)] = option;
+            } else {
+                bad_value();
+            }
         } else if (key.rfind("volume_", 0) == 0 && key.size() > 7) {
             u32 percent = 0;
             if (parse_u32(value, &percent)) {
@@ -1299,6 +1316,21 @@ bool save_config(const std::string& path, const Config& config)
     for (const auto& [family, percent] : config.game_volumes) {
         if (percent != Config::kDefaultGameVolume) {
             out << "volume_" << family << " = " << percent << "\n";
+        }
+    }
+    for (const char* id : Config::kGameSettings) {
+        const auto given    = config.setting_defaults.find(id);
+        const auto families = config.game_settings.find(id);
+        const bool global   = id == Config::kGameSettings[0] || id == Config::kGameSettings[1];
+        if (!global && families == config.game_settings.end()) continue;
+        out << "\n[" << id << "]\n";
+        if (global) {
+            out << "default_" << id << " = " << (given != config.setting_defaults.end() ? given->second : "") << "\n";
+        }
+        if (families != config.game_settings.end()) {
+            for (const auto& [family, option] : families->second) {
+                out << id << "_" << family << " = " << option << "\n";
+            }
         }
     }
     out << "\n[paths]\n"

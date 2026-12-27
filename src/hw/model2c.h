@@ -265,6 +265,10 @@ public:
     }
     void load_nvram() override;
     void save_nvram() const override;
+    [[nodiscard]] std::span<u8> store(Store which) override
+    {
+        return which == Store::Eeprom ? m_eeprom.bytes() : std::span<u8>(m_nvram);
+    }
 
     [[nodiscard]] bool save_state_data(std::vector<u8>& out) const override;
     [[nodiscard]] bool load_state_data(std::span<const u8> data) override;

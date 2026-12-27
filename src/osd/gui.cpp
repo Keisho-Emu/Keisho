@@ -579,7 +579,7 @@ void Gui::end_frame()
 namespace {
 
 /// The pages, in tab order.
-enum Page : int { kPageDisplay, kPageAudio, kPageInput, kPagePaths, kPageLink, kPageStates,
+enum Page : int { kPageDisplay, kPageAudio, kPageInput, kPageGames, kPagePaths, kPageLink, kPageStates,
                   kPageHotkeys, kPageSystem, kPageAbout, kPageCount };
 
 /// The ini's whole path for the foot and the Paths page.
@@ -809,6 +809,7 @@ void Gui::draw_menu(Config& config, const std::vector<std::string>& gpu_names, I
         default:
             page_paths(kit, config);
             page_system(kit, config);
+            page_games(kit, config);
             page_link(kit, config);
             page_about(kit);
             break;
@@ -825,6 +826,7 @@ void Gui::draw_menu(Config& config, const std::vector<std::string>& gpu_names, I
         {tr("Display"), ui::Kit::Icon::Display},
         {tr("Audio"), ui::Kit::Icon::Audio},
         {tr("Input"), ui::Kit::Icon::Input},
+        {tr("Gameplay"), ui::Kit::Icon::Sliders},
         {tr("Paths"), ui::Kit::Icon::Folder},
         {tr("Link"), ui::Kit::Icon::Link},
         {tr("States"), ui::Kit::Icon::Disk},
@@ -885,6 +887,7 @@ void Gui::draw_menu(Config& config, const std::vector<std::string>& gpu_names, I
         case kPageDisplay: page_display(kit, config, gpu_names); break;
         case kPageAudio:   page_audio(kit, config); break;
         case kPageInput:   page_input(kit, config, input); break;
+        case kPageGames:   page_games(kit, config); break;
         case kPageHotkeys: page_hotkeys(kit, config); break;
         case kPageLink:    page_link(kit, config); break;
         case kPagePaths:   page_paths(kit, config); break;
@@ -1677,6 +1680,98 @@ void Gui::page_states(ui::Kit& kit, const Config& config)
 // System
 // ---------------------------------------------------------------------------
 
+namespace {
+
+/// The test-menu settings Keisho can set before boot, in the order shown.
+struct GameSettingRow {
+    const char* id;
+    const char* name;
+};
+constexpr std::array<GameSettingRow, 9> kGameSettingRows = {{
+    {"difficulty", N_("Difficulty")},
+    {"country", N_("Country")},
+    {"mode", N_("Play mode")},
+    {"laps", N_("Race length")},
+    {"rounds", N_("Rounds to win")},
+    {"vsrounds", N_("Rounds to win (VS)")},
+    {"time", N_("Time limit")},
+    {"blood", N_("Blood colour")},
+    {"car", N_("Special car")},
+}};
+
+/// A game's setting as a slider step: 0 for the game's own setting, then
+/// 1.. for its options.
+int setting_step(const Config& config, const char* id, const std::string& family, const std::vector<std::string>& options)
+{
+    const auto by_id = config.game_settings.find(id);
+    if (by_id == config.game_settings.end() || options.empty()) return 0;
+    const auto found = by_id->second.find(family);
+    if (found == by_id->second.end()) return 0;
+    return static_cast<int>(std::min<usize>(found->second, options.size() - 1)) + 1;
+}
+
+void set_setting_step(Config& config, const char* id, const std::string& family, int step)
+{
+    if (step <= 0) {
+        if (const auto by_id = config.game_settings.find(id); by_id != config.game_settings.end()) {
+            by_id->second.erase(family);
+            if (by_id->second.empty()) config.game_settings.erase(by_id);
+        }
+    } else {
+        config.game_settings[id][family] = static_cast<u32>(step - 1);
+    }
+}
+
+const char* setting_label(int step, const std::vector<std::string>& options)
+{
+    return step <= 0 || options.empty() ? tr("Default") : options[static_cast<usize>(step - 1)].c_str();
+}
+
+/// The choices for every game without its own: the words --difficulty and
+/// --country take, first "" for the game's own setting.
+struct DefaultChoice {
+    const char* word;
+    const char* name;
+};
+constexpr std::array<DefaultChoice, 6> kDifficultyDefaults = {{
+    {"", N_("Game setting")}, {"easiest", N_("Easiest")}, {"easy", N_("Easy")},
+    {"normal", N_("Normal")}, {"hard", N_("Hard")}, {"hardest", N_("Hardest")},
+}};
+constexpr std::array<DefaultChoice, 4> kCountryDefaults = {{
+    {"", N_("Game setting")}, {"japan", N_("Japan")}, {"usa", N_("USA")}, {"export", N_("Export")},
+}};
+
+/// What a game without its own choice of setting `id` gets, as shown first in its choices.
+std::string fallback_label(const Config& config, std::string_view id)
+{
+    const auto word = config.setting_defaults.find(std::string(id));
+    if (word == config.setting_defaults.end() || word->second.empty()) return tr("Game setting");
+    const std::span<const DefaultChoice> choices =
+        id == "difficulty" ? std::span<const DefaultChoice>(kDifficultyDefaults) : std::span<const DefaultChoice>(kCountryDefaults);
+    for (const DefaultChoice& choice : choices) {
+        if (word->second == choice.word) return trf("Every game (%s)", tr(choice.name));
+    }
+    return tr("Game setting");
+}
+
+template <usize N>
+void default_choice(ui::Kit& kit, Config& config, const char* id, const char* name, const char* about,
+                    const std::array<DefaultChoice, N>& choices)
+{
+    std::string& word = config.setting_defaults[id];
+    int          current = 0;
+    std::vector<const char*> labels;
+    for (usize i = 0; i < N; ++i) {
+        labels.push_back(tr(choices[i].name));
+        if (word == choices[i].word) current = static_cast<int>(i);
+    }
+    if (kit.choice(name, about, labels, current)) {
+        word = choices[static_cast<usize>(current)].word;
+    }
+}
+
+}  // namespace
+
 void Gui::page_system(ui::Kit& kit, Config& config)
 {
     kit.begin_group(tr("Interface"));
@@ -1737,6 +1832,108 @@ void Gui::page_system(ui::Kit& kit, Config& config)
                        {.disabled = !config.rewind})) {
             config.rewind_buffer_mb = static_cast<u32>(buffer);
         }
+    }
+    kit.end_group();
+}
+
+// ---------------------------------------------------------------------------
+// Gameplay
+// ---------------------------------------------------------------------------
+
+void Gui::page_games(ui::Kit& kit, Config& config)
+{
+    kit.begin_group(tr("Every game"));
+    kit.tip(tr("Set in the game's own test menu before it starts, as an operator would. Game setting "
+               "leaves whatever the test menu holds. Easy and Hard sit between the game's factory level "
+               "and its ends. A change takes effect the next time the game starts."));
+    default_choice(kit, config, "difficulty", tr("Difficulty"), tr("Unless a game has its own."),
+                   kDifficultyDefaults);
+    kit.tip(tr("Games that call their export region Europe get Europe."));
+    default_choice(kit, config, "country", tr("Country"), tr("Unless a game has its own."), kCountryDefaults);
+    kit.end_group();
+
+    std::vector<const GameFamily*> games;
+    for (const GameFamily& family : m_families) {
+        if (!family.settings.empty()) games.push_back(&family);
+    }
+    if (games.empty()) return;
+    std::sort(games.begin(), games.end(), [](const GameFamily* x, const GameFamily* y) { return x->title < y->title; });
+    const auto own_count = [&](const GameFamily& family) {
+        usize count = 0;
+        for (const auto& [id, families] : config.game_settings) count += families.count(family.key);
+        return count;
+    };
+    if (m_settings_game.empty()) m_settings_game = m_current_family;
+    int index = 0;
+    std::vector<std::string> labels;
+    for (const GameFamily* family : games) {
+        if (family->key == m_settings_game) index = static_cast<int>(labels.size());
+        const usize own = own_count(*family);
+        labels.push_back(own == 0 ? family->title : family->title + "  ·  " + trf("%zu set", own));
+    }
+    const GameFamily& game = *games[static_cast<usize>(index)];
+
+    kit.begin_group(tr("One game"));
+    if (kit.dropdown(tr("Game"), game.key == m_current_family && !m_current_game.empty() ? tr("Playing now.") : nullptr,
+                     labels, index, m_settings_filter, sizeof m_settings_filter)) {
+        m_settings_game = games[static_cast<usize>(index)]->key;
+    }
+    for (const GameSettingRow& row : kGameSettingRows) {
+        const auto found = game.settings.find(row.id);
+        if (found == game.settings.end()) continue;
+        const std::vector<std::string>& options = found->second;
+        const std::string fallback = fallback_label(config, row.id);
+        int value = setting_step(config, row.id, game.key, options);
+        std::vector<const char*> names = {fallback.c_str()};
+        for (const std::string& option : options) names.push_back(option.c_str());
+        const std::string id = game.key + "/" + row.id;
+        ui::Kit::Opts opts;
+        opts.id = id.c_str();
+        bool changed = false;
+        if (kit.segments_size(names).x <= kit.px(440.0f)) {
+            changed = kit.choice(tr(row.name), nullptr, names, value, opts);
+        } else {
+            const std::vector<std::string> strings(names.begin(), names.end());
+            changed = kit.dropdown(tr(row.name), nullptr, strings, value, opts);
+        }
+        if (changed) set_setting_step(config, row.id, game.key, value);
+    }
+    if (own_count(game) != 0 && kit.actions(tr("Reset this game"), tr("Back to every game's choice."),
+                                            std::array<const char*, 1>{tr("Reset")}) == 0) {
+        for (const GameSettingRow& row : kGameSettingRows) set_setting_step(config, row.id, game.key, 0);
+    }
+    kit.end_group();
+
+    std::vector<const GameFamily*> changed;
+    for (const GameFamily* family : games) {
+        if (own_count(*family) != 0) changed.push_back(family);
+    }
+    if (changed.empty()) return;
+    kit.begin_group(tr("Games with their own"));
+    for (const GameFamily* family : changed) {
+        std::string summary;
+        for (const GameSettingRow& row : kGameSettingRows) {
+            const auto found = family->settings.find(row.id);
+            if (found == family->settings.end()) continue;
+            const int step = setting_step(config, row.id, family->key, found->second);
+            if (step == 0) continue;
+            if (!summary.empty()) summary += "  ·  ";
+            summary += std::string(tr(row.name)) + " " + setting_label(step, found->second);
+        }
+        const std::string id = "own/" + family->key;
+        ui::Kit::Opts opts;
+        opts.id = id.c_str();
+        const int clicked = kit.actions(family->title.c_str(), summary.c_str(),
+                                        std::array<const char*, 2>{tr("Edit"), tr("Reset")}, {}, ui::Kit::Tone::Plain, opts);
+        if (clicked == 0) {
+            m_settings_game      = family->key;
+            m_settings_filter[0] = '\0';
+        } else if (clicked == 1) {
+            for (const GameSettingRow& row : kGameSettingRows) set_setting_step(config, row.id, family->key, 0);
+        }
+    }
+    if (kit.actions(tr("Reset all"), nullptr, std::array<const char*, 1>{tr("Reset")}, {}, ui::Kit::Tone::Danger) == 0) {
+        config.game_settings.clear();
     }
     kit.end_group();
 }
@@ -6508,6 +6705,38 @@ void Gui::draw_picker(Config& config)
             // The Play button at the foot of the sheet; the description above it.
             const ImVec2 play_size = kit.button_size(tr("Play"));
             const ImVec2 play_at(s0.x + pad, s1.y - pad - play_size.y);
+
+            // Difficulty and country above Play, for games whose test menu
+            // Keisho can set: the buttons step them, and L1/R1 or Page
+            // Down/Up the difficulty.
+            float foot_y = play_at.y;
+            for (auto row = kGameSettingRows.rbegin(); row != kGameSettingRows.rend(); ++row) {
+                const auto found = cur.settings.find(row->id);
+                if (found == cur.settings.end()) continue;
+                const std::vector<std::string>& options = found->second;
+                const int    step = setting_step(config, row->id, cur.family, options);
+                const int    last = static_cast<int>(options.size());
+                const ImVec2 less = kit.button_size("<");
+                const ImVec2 more_at(s1.x - pad - less.x, foot_y - kit.px(10.0f) - less.y);
+                const ImVec2 less_at(more_at.x - less.x - kit.px(130.0f), more_at.y);
+                list->AddText(ImVec2(s0.x + pad, more_at.y + (less.y - font) * 0.5f), p.muted, tr(row->name));
+                ImGui::PushID(row->id);
+                int next = step;
+                if (kit.button_at("<", less_at, ui::Kit::Tone::Plain, ui::Kit::Icon::None, step > 0)) next = step - 1;
+                if (kit.button_at(">", more_at, ui::Kit::Tone::Plain, ui::Kit::Icon::None, step < last)) next = step + 1;
+                ImGui::PopID();
+                if (std::string_view(row->id) == "difficulty") {
+                    if (pressed(ImGuiKey_GamepadL1) || pressed(ImGuiKey_PageDown)) next = std::max(step - 1, 0);
+                    if (pressed(ImGuiKey_GamepadR1) || pressed(ImGuiKey_PageUp)) next = std::min(step + 1, last);
+                }
+                if (next != step) set_setting_step(config, row->id, cur.family, next);
+                const std::string label = next == 0 ? fallback_label(config, row->id) : setting_label(next, options);
+                const float  between = more_at.x - (less_at.x + less.x);
+                const ImVec2 size    = ImGui::CalcTextSize(label.c_str());
+                list->AddText(ImVec2(less_at.x + less.x + (between - size.x) * 0.5f, more_at.y + (less.y - font) * 0.5f),
+                              next == 0 ? p.muted : p.text, label.c_str());
+                foot_y = more_at.y;
+            }
             if (kit.button_at(tr("Play"), play_at, ui::Kit::Tone::Primary)) {
                 m_pending_launch = cur.name;
             }
@@ -6516,7 +6745,7 @@ void Gui::draw_picker(Config& config)
 
             // Auto-scroll: hold at the top, creep up until fully past, hold, loop.
             // m_picker_scroll is seconds since the pick. Text that fits never scrolls.
-            const float desc_h = play_at.y - kit.px(12.0f) - y;
+            const float desc_h = foot_y - kit.px(12.0f) - y;
             ImGui::SetCursorScreenPos(ImVec2(s0.x + pad, y));
             ImGui::BeginChild("##desc", ImVec2(wrap, std::max(desc_h, font)), ImGuiChildFlags_None,
                               ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse

@@ -21,6 +21,7 @@
 #include <algorithm>
 #include <array>
 #include <string>
+#include <string_view>
 #include <vector>
 
 // The ROM database data model, loaded from data/games.xml. A region is a flat
@@ -161,6 +162,56 @@ struct LightgunAxis {
     out.maximum = static_cast<u16>(std::min<u32>(0x3ff, axis.maximum + extra));
     return out;
 }
+
+/// A test-menu setting (difficulty, country) as the program stores it: one
+/// byte (or the bits of it under `mask`), possibly kept in several copies, covered by checksums. Offsets are
+/// into the store as the board holds it.
+struct SettingSpec {
+    enum class Store : u8 { Eeprom, Backup };
+
+    /// A checksum over [from, to) written at `at`. `swap` reads the bytes in
+    /// swapped pairs (the 93C46's 16-bit words); `big_endian` is the order of
+    /// the result's two bytes at `at` and `at + 1`. Crc16 is poly 0x1021 with
+    /// `init` and `xorout`. S32a is Sega's library CRC on a 32-bit register
+    /// from `init`, each byte in the low byte, `flush` more bits shifted after;
+    /// S32aAdd is the same with the buggy ADD some games ship, DataEast the
+    /// same testing the top bit after the shift (Air Walkers). Sum8 adds bytes,
+    /// Sum16 little-endian words. `pad` zero bytes follow the data (a block
+    /// shorter in EEPROM than in RAM).
+    struct Check {
+        enum class Algo : u8 { Crc16, S32a, S32aAdd, DataEast, Sum8, Sum16 };
+        u32  at         = 0;
+        u32  from       = 0;
+        u32  to         = 0;
+        bool swap       = true;
+        bool big_endian = true;
+        Algo algo       = Algo::Crc16;
+        u32  init       = 0;
+        u16  xorout     = 0;
+        u32  flush      = 0;
+        u32  pad        = 0;
+    };
+
+    struct Option {
+        u8          value = 0;  ///< What the program stores.
+        std::string name;       ///< What the test menu shows.
+        /// Other bytes the menu saves with this option (VF2's energy and stage).
+        std::vector<std::pair<u32, u8>> also;
+    };
+
+    std::string         id;  ///< "difficulty" or "country"
+    Store               store = Store::Eeprom;
+    std::vector<u32>    offsets;
+    u8                  mask = 0xff;  ///< The bits of each byte that are this setting.
+    std::vector<Check>  checks;
+    /// Bytes the store must hold before it counts as written, for blocks with
+    /// no checksum (VF3's "ESAGAGES"): {offset, bytes}.
+    std::vector<std::pair<u32, std::vector<u8>>> signatures;
+    std::vector<Option> options;             ///< Difficulty: easiest first.
+    u32                 default_option = 0;  ///< Index into options; the factory setting.
+
+    [[nodiscard]] bool present() const { return !offsets.empty() && !options.empty(); }
+};
 
 /// The four axes of a two-gun cabinet, in the order the interface board's mux
 /// presents them: P1 Y, P1 X, P2 Y, P2 X.
@@ -475,6 +526,17 @@ struct GameSpec {
     /// True when the title will not start until its motion base answers on the
     /// I/O controller's ports D and E (Rail Chase 2). Acknowledged as MAME does.
     bool motion_base = false;
+
+    /// Test-menu settings Keisho can set before boot, by id.
+    std::vector<SettingSpec> settings;
+
+    [[nodiscard]] const SettingSpec* setting(std::string_view id) const
+    {
+        for (const SettingSpec& spec : settings) {
+            if (spec.id == id && spec.present()) return &spec;
+        }
+        return nullptr;
+    }
 
     /// Only meaningful when board == Board::Model3.
     Model3Spec model3;

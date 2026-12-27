@@ -119,6 +119,8 @@ public:
     struct GameFamily {
         std::string key;    ///< parent set name, the per-game settings key
         std::string title;  ///< the parent's title, shown in lists
+        /// Test-menu settings Keisho can set: option names by setting id.
+        std::map<std::string, std::vector<std::string>> settings;
         bool        gun     = false;
         bool        missile = false;
         u32         inputs  = 0;  ///< rom::InputFlags of its sets
@@ -257,6 +259,9 @@ public:
         std::string year;
         std::string manufacturer;
         std::string description;
+        std::string family;  ///< the per-game settings key
+        /// Test-menu settings Keisho can set: option names by setting id.
+        std::map<std::string, std::vector<std::string>> settings;
 
         /// One uploaded image: its texture and pixel size (size kept so the
         /// tile can letterbox rather than stretch).
@@ -315,6 +320,7 @@ private:
     void page_paths(ui::Kit& kit, Config& config);
     void page_states(ui::Kit& kit, const Config& config);
     void page_system(ui::Kit& kit, Config& config);
+    void page_games(ui::Kit& kit, Config& config);
     void page_about(ui::Kit& kit);
     void page_gamepad(ui::Kit& kit, Config& config, class Input* input);
     void page_wheel(ui::Kit& kit, Config& config, class Input* input);
@@ -441,6 +447,8 @@ private:
     std::vector<GameFamily> m_families;
     std::string             m_current_family;
     char                    m_volume_filter[64] = {};
+    char                    m_settings_filter[64] = {};
+    std::string             m_settings_game;  ///< family shown on the Gameplay page
 
     /// The family whose layout the Gamepad tab edits, empty for the default. Follows
     /// the running game when that changes.

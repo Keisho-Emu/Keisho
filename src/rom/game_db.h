@@ -52,6 +52,7 @@ private:
         std::set<std::string> protection;       ///< Sets with a protection attribute,
                                                 ///< "none" included.
         std::set<std::string> model3;           ///< Sets with a <model3> element.
+        std::set<std::string> settings;         ///< "set:id" for each <setting> a set declares.
     };
 
     /// Fold each clone's parent into it, so a child set need only list the
