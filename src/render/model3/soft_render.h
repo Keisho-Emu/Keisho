@@ -56,12 +56,14 @@ public:
     struct Tri;
     struct Chunk;
     struct Draw;
+    struct DecodeTable;
 
 private:
     void parallel(u32 count, const std::function<void(u32)>& job);
     void worker_loop();
 
     void setup(FrameBuilder& frame);
+    [[nodiscard]] const float* decode_table(const R3DUniforms& u, int channel);
     void setup_chunk(Chunk& chunk);
     void draw_band(s32 y0, s32 y1, std::span<u32> out);
     void draw_range(u32 begin, u32 end, int layer, s32 y0, s32 y1, u32 los_slot);
@@ -77,6 +79,7 @@ private:
     u32                        m_height    = 0;
 
     std::vector<Draw>          m_draws;
+    std::vector<std::unique_ptr<DecodeTable>> m_decode;  // the handful the texel formats need
     std::vector<Chunk>         m_chunks;
     std::vector<u32>           m_draw_chunk;  // first chunk of each draw, then the end
 
