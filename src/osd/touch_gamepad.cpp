@@ -878,6 +878,7 @@ bool TouchGamepad::handle_event(const SDL_Event& event, float screen_w, float sc
     if (event.type == SDL_EVENT_FINGER_UP || event.type == SDL_EVENT_FINGER_CANCELED) {
         if (m_gun_finger_down && fid == m_gun_aim_finger) {
             m_gun_finger_down = false;
+            m_gun_aim_engaged = false;
             return true;
         }
         const auto it = std::find_if(m_fingers.begin(), m_fingers.end(),
