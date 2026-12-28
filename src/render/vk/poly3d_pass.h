@@ -188,9 +188,18 @@ private:
     void destroy_host_buffer(HostBuffer* buffer);
     [[nodiscard]] bool create_descriptors();
     [[nodiscard]] bool create_polygon_pipelines();
-    /// Build one polygon pipeline; the two variants differ only by fragment
-    /// module (plain vs early-fragment-tests).
-    [[nodiscard]] bool create_polygon_pipeline(const u32*  fragment_code,
+
+    /// How a polygon pipeline uses the fill-mask attachment.
+    enum class MaskMode : u32 {
+        Mask,         ///< Stencil fill mask only.
+        MaskOrdered,  ///< The mask, also recording draw order as depth.
+        Blended,      ///< No mask; tests the recorded order.
+        kCount
+    };
+
+    /// Not dynamic state: set that way, the mask does not hold on an Adreno 830.
+    [[nodiscard]] bool create_polygon_pipeline(MaskMode    mode,
+                                               const u32*  fragment_code,
                                                u32         fragment_word_count,
                                                VkPipeline* out_pipeline);
     [[nodiscard]] bool create_decode_pipeline();
@@ -225,8 +234,9 @@ private:
     bool     m_stencil_has_depth = false;
 
     VkPipelineLayout m_polygon_layout   = VK_NULL_HANDLE;
-    VkPipeline       m_polygon_pipeline = VK_NULL_HANDLE;
-    VkPipeline       m_polygon_pipeline_early = VK_NULL_HANDLE;  ///< early-test variant
+    /// By MaskMode, then plain or early-fragment-tests. Null where unused.
+    std::array<std::array<VkPipeline, 2>, static_cast<usize>(MaskMode::kCount)>
+        m_polygon_pipelines{};
 
     VkSampler             m_sampler            = VK_NULL_HANDLE;
     /// Nearest sampler for the decoded sheets: the shader does its own bilinear.
