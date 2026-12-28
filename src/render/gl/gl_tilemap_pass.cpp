@@ -94,8 +94,6 @@ void TilemapPass::shutdown()
     destroy_persistent_buffer(&m_tile_ram);
     destroy_persistent_buffer(&m_char_ram);
     destroy_persistent_buffer(&m_pens);
-    destroy_persistent_buffer(&m_below_staging);
-    destroy_persistent_buffer(&m_above_staging);
 }
 
 bool TilemapPass::create_textures()
@@ -158,8 +156,6 @@ bool TilemapPass::create_compute_resources()
     m_char_ram      = create_persistent_buffer(kCharRamBytes, GL_SHADER_STORAGE_BUFFER);
     m_pens          = create_persistent_buffer(static_cast<usize>(kPenCount) * sizeof(u32),
                                                GL_SHADER_STORAGE_BUFFER);
-    m_below_staging = create_persistent_buffer(surface_bytes(), GL_SHADER_STORAGE_BUFFER);
-    m_above_staging = create_persistent_buffer(surface_bytes(), GL_SHADER_STORAGE_BUFFER);
     GenBuffers(1, &m_compute_ubo);
     BindBuffer(GL_UNIFORM_BUFFER, m_compute_ubo);
     BufferData(GL_UNIFORM_BUFFER, 128, nullptr, GL_DYNAMIC_DRAW);
@@ -174,8 +170,7 @@ bool TilemapPass::create_compute_resources()
     BindBuffer(GL_SHADER_STORAGE_BUFFER, m_panorama_buffer);
     BufferData(GL_SHADER_STORAGE_BUFFER, static_cast<GLsizeiptr>(zeros.size() * sizeof(u32)),
                zeros.data(), GL_DYNAMIC_COPY);
-    return m_tile_ram.handle != 0 && m_char_ram.handle != 0 && m_pens.handle != 0
-        && m_below_staging.handle != 0 && m_above_staging.handle != 0;
+    return m_tile_ram.handle != 0 && m_char_ram.handle != 0 && m_pens.handle != 0;
 }
 
 void TilemapPass::upload_surface_to_texture(u32 texture, std::span<const u32> pixels)
@@ -197,24 +192,12 @@ void TilemapPass::upload_surface_to_texture(u32 texture, std::span<const u32> pi
                  flipped.data());
 }
 
-void TilemapPass::upload_surface_from_buffer(u32 texture, u32 buffer_handle)
-{
-    // Bind the SSBO as a pixel-unpack source so TexSubImage2D copies on the GPU.
-    BindBuffer(GL_PIXEL_UNPACK_BUFFER, buffer_handle);
-    BindTexture(GL_TEXTURE_2D, texture);
-    TexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, static_cast<GLsizei>(width()),
-                 static_cast<GLsizei>(kSourceHeight), GL_RGBA, GL_UNSIGNED_BYTE,
-                 nullptr);  // null = read from bound PBO at offset 0
-    BindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
-}
-
 void TilemapPass::upload(std::span<const u32> below, std::span<const u32> above)
 {
     upload_surface_to_texture(m_below_texture, below);
     upload_surface_to_texture(m_above_texture, above);
 
-    // This slot's staging buffers now hold a CPU-composited frame, so force the
-    // next compute() to redo the dispatch whatever the generation counters say.
+    // The textures now hold a CPU-composited frame: force the next dispatch.
     m_tile_generation  = 0;
     m_char_generation  = 0;
     m_table_generation = 0;
@@ -276,8 +259,8 @@ void TilemapPass::dispatch_compose(const hw::Model2MachineBase& machine,
     BindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, m_tile_ram.handle);
     BindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, m_char_ram.handle);
     BindBufferBase(GL_SHADER_STORAGE_BUFFER, 2, m_pens.handle);
-    BindBufferBase(GL_SHADER_STORAGE_BUFFER, 3, m_below_staging.handle);
-    BindBufferBase(GL_SHADER_STORAGE_BUFFER, 4, m_above_staging.handle);
+    BindImageTexture(0, m_below_texture, 0, GL_FALSE, 0, GL_WRITE_ONLY, GL_RGBA8);
+    BindImageTexture(1, m_above_texture, 0, GL_FALSE, 0, GL_WRITE_ONLY, GL_RGBA8);
 
     u32 push[32] = {width(), m_columns, m_wide_below, m_panorama_state.cacheable};
     for (u32 i = 0; i < 4; ++i) push[28 + i] = m_hud_bands[i];
@@ -296,20 +279,17 @@ void TilemapPass::dispatch_compose(const hw::Model2MachineBase& machine,
     }
     BindBufferBase(GL_SHADER_STORAGE_BUFFER, 5, m_panorama_buffer);
     BindBuffer(GL_UNIFORM_BUFFER, m_compute_ubo);
-    BufferSubData(GL_UNIFORM_BUFFER, 0, sizeof(push), push);
+    BufferData(GL_UNIFORM_BUFFER, sizeof(push), push, GL_STREAM_DRAW);
     BindBufferBase(GL_UNIFORM_BUFFER, 0, m_compute_ubo);
 
     const u32 groups_x = (width() + 15) / 16;
     const u32 groups_y = (kSourceHeight + 15) / 16;
     DispatchCompute(groups_x, groups_y, 1);
 
-    // The compute shader's writes must be visible before the copy to textures.
-    MemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT);
-
-    // Copy the compute results to textures on the GPU through a PBO bind. The
-    // persistent mapping is write-only, so it cannot be read back.
-    upload_surface_from_buffer(m_below_texture, m_below_staging.handle);
-    upload_surface_from_buffer(m_above_texture, m_above_staging.handle);
+    // For the composite, the next dispatch, upload() and the sky names' update.
+    MemoryBarrier(GL_TEXTURE_FETCH_BARRIER_BIT | GL_SHADER_IMAGE_ACCESS_BARRIER_BIT
+                  | GL_SHADER_STORAGE_BARRIER_BIT | GL_TEXTURE_UPDATE_BARRIER_BIT
+                  | GL_BUFFER_UPDATE_BARRIER_BIT);
 }
 
 void TilemapPass::compute(const hw::Model2MachineBase& machine, const hw::Model2Video& video)
@@ -339,10 +319,9 @@ void TilemapPass::draw_fullscreen(u32 texture, u32 mode, bool blend, u32 backgro
 
     UseProgram(m_program);
 
-    // The uniform block standing in for Vulkan's push constant, rewritten
-    // every draw.
+    // New storage every draw: the frame's earlier draw may still read the old one.
     BindBuffer(GL_UNIFORM_BUFFER, m_push_ubo);
-    BufferSubData(GL_UNIFORM_BUFFER, 0, static_cast<GLsizeiptr>(sizeof(PushBlock)), &push);
+    BufferData(GL_UNIFORM_BUFFER, static_cast<GLsizeiptr>(sizeof(PushBlock)), &push, GL_STREAM_DRAW);
     BindBufferBase(GL_UNIFORM_BUFFER, 1, m_push_ubo);
 
     // Premultiplied source: ONE / ONE_MINUS_SRC_ALPHA, as in the Vulkan pass.

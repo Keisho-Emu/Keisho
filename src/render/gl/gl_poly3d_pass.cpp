@@ -367,7 +367,7 @@ void Poly3DPass::draw_polygons()
     push.render_scale    = m_render_scale;
     push.texture_quality = m_texture_quality;
     BindBuffer(GL_UNIFORM_BUFFER, m_polygon_push_ubo);
-    BufferSubData(GL_UNIFORM_BUFFER, 0, static_cast<GLsizeiptr>(sizeof(push)), &push);
+    BufferData(GL_UNIFORM_BUFFER, static_cast<GLsizeiptr>(sizeof(push)), &push, GL_STREAM_DRAW);
     BindBufferBase(GL_UNIFORM_BUFFER, 4, m_polygon_push_ubo);
 
     // The fill mask: polygons arrive nearest first, and a fragment draws only

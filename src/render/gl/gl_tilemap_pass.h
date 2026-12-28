@@ -80,7 +80,6 @@ private:
     [[nodiscard]] bool create_programs();
     [[nodiscard]] bool create_compute_resources();
     void               upload_surface_to_texture(u32 texture, std::span<const u32> pixels);
-    void               upload_surface_from_buffer(u32 texture, u32 buffer_handle);
     void               dispatch_compose(const hw::Model2MachineBase& machine,
                                        const hw::Model2Video&       video);
     void               draw_fullscreen(u32 texture, u32 mode, bool blend, u32 background_rgba);
@@ -109,19 +108,12 @@ private:
     u32                    m_panorama_buffer = 0;
     u64                    m_sky_generation  = 0;
 
-    [[nodiscard]] usize surface_bytes() const
-    {
-        return static_cast<usize>(width()) * kSourceHeight * sizeof(u32);
-    }
-
     // -- the compute path -----------------------------------------------------
 
     u32               m_compute_program = 0;
     PersistentBuffer  m_tile_ram;
     PersistentBuffer  m_char_ram;
     PersistentBuffer  m_pens;
-    PersistentBuffer  m_below_staging;  ///< the compute shader's writeonly target
-    PersistentBuffer  m_above_staging;
 
     u64 m_tile_generation  = 0;
     u64 m_char_generation  = 0;

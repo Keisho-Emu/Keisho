@@ -144,7 +144,7 @@ bool Context::init(osd::Window& window, const ContextConfig& config)
         m_device_name = "OpenGL ES " + std::to_string(major) + "." + std::to_string(minor);
 
         SM2_INFO("gles: context ES %d.%d, GL_EXT_buffer_storage %s", major, minor,
-                 m_has_buffer_storage ? "present" : "absent (falling back to BufferSubData)");
+                 m_has_buffer_storage ? "present" : "absent (falling back to BufferData)");
     } else {
         s32 profile_mask = 0;
         GetIntegerv(GL_CONTEXT_PROFILE_MASK, &profile_mask);
@@ -165,7 +165,7 @@ bool Context::init(osd::Window& window, const ContextConfig& config)
                       + " core";
 
         SM2_INFO("gl: context %d.%d core, GL_ARB_buffer_storage %s", major, minor,
-                 m_has_buffer_storage ? "present" : "absent (falling back to BufferSubData)");
+                 m_has_buffer_storage ? "present" : "absent (falling back to BufferData)");
         if (!m_has_compute) {
             SM2_INFO("gl: no compute shaders: CPU tilemap composite and texture decode, "
                      "buffer textures for the 3D pass");

@@ -126,6 +126,7 @@ PFNGLTEXSTORAGE3DPROC     TexStorage3D     = nullptr;
 PFNGLBINDIMAGETEXTUREPROC BindImageTexture = nullptr;
 PFNGLDISPATCHCOMPUTEPROC  DispatchCompute  = nullptr;
 PFNGLMEMORYBARRIERPROC    MemoryBarrier    = nullptr;
+PFNGLINVALIDATEFRAMEBUFFERPROC InvalidateFramebuffer = nullptr;
 
 namespace {
 bool g_loaded = false;
@@ -157,7 +158,7 @@ bool gl_functions_loaded()
 void resolve_buffer_storage(SDL_FunctionPointer (*get_proc)(const char*), bool is_es)
 {
     // GLES has only glBufferStorageEXT. Null is fine: create_persistent_buffer()
-    // falls back to BufferSubData.
+    // falls back to BufferData.
     BufferStorage = reinterpret_cast<PFNGLBUFFERSTORAGEPROC>(
         get_proc(is_es ? "glBufferStorageEXT" : "glBufferStorage"));
 }
@@ -228,6 +229,9 @@ bool resolve_optional_functions(SDL_FunctionPointer (*get_proc)(const char*), bo
         TexStorage2D = tex_storage_2d_fallback;
         TexStorage3D = tex_storage_3d_fallback;
     }
+    // Only a hint, so a context without it is fine.
+    InvalidateFramebuffer = reinterpret_cast<PFNGLINVALIDATEFRAMEBUFFERPROC>(
+        get_proc("glInvalidateFramebuffer"));
     if (compute) {
         BindImageTexture =
             reinterpret_cast<PFNGLBINDIMAGETEXTUREPROC>(get_proc("glBindImageTexture"));
@@ -334,6 +338,7 @@ std::string prepare_gl_source(const char* embedded_source, const char* version_d
                   "precision highp sampler2DArray;\n"
                   "precision highp usampler2D;\n"
                   "precision highp usampler2DArray;\n"
+                  "precision highp image2D;\n"
                   "precision highp image2DArray;\n"
                   "precision highp uimage2DArray;\n";
     }
@@ -621,11 +626,16 @@ u32 compile_compute_program(const char* compute_source)
 
 void PersistentBuffer::write(const void* data, usize bytes) const
 {
+    // Model 1 has no luma table; the shader still needs the buffer bound.
+    if (bytes == 0) {
+        return;
+    }
     if (mapped != nullptr) {
         std::memcpy(mapped, data, bytes);
     } else {
         BindBuffer(target, handle);
-        BufferSubData(target, 0, static_cast<GLsizeiptr>(bytes), data);
+        // Updating in place can wait for the GPU to finish the last frame.
+        BufferData(target, static_cast<GLsizeiptr>(bytes), data, GL_STREAM_DRAW);
     }
 }
 
@@ -639,7 +649,7 @@ PersistentBuffer create_persistent_buffer(usize bytes, u32 target)
     BindBuffer(target, buffer.handle);
 
     // GL_ARB_buffer_storage gives a persistently mapped buffer like the Vulkan
-    // path's; without it, BufferSubData per write.
+    // path's; without it, BufferData per write.
     if (has_gl_extension("GL_ARB_buffer_storage")) {
         constexpr GLbitfield kStorageFlags =
             GL_MAP_WRITE_BIT | GL_MAP_PERSISTENT_BIT | GL_MAP_COHERENT_BIT;
@@ -648,7 +658,7 @@ PersistentBuffer create_persistent_buffer(usize bytes, u32 target)
             MapBufferRange(target, 0, static_cast<GLsizeiptr>(bytes), kStorageFlags);
         if (buffer.mapped == nullptr) {
             SM2_WARN("gl: GL_ARB_buffer_storage present but MapBufferRange "
-                     "returned null; falling back to BufferSubData");
+                     "returned null; falling back to BufferData");
         }
     }
     if (buffer.mapped == nullptr) {
