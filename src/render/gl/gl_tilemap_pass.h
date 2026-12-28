@@ -110,10 +110,10 @@ private:
 
     // -- the compute path -----------------------------------------------------
 
-    u32               m_compute_program = 0;
-    PersistentBuffer  m_tile_ram;
-    PersistentBuffer  m_char_ram;
-    PersistentBuffer  m_pens;
+    u32           m_compute_program = 0;
+    StreamBuffer  m_tile_ram;
+    StreamBuffer  m_char_ram;
+    StreamBuffer  m_pens;
 
     u64 m_tile_generation  = 0;
     u64 m_char_generation  = 0;

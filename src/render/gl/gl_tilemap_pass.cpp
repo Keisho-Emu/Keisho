@@ -91,9 +91,9 @@ void TilemapPass::shutdown()
     m_tile_generation  = 0;
     m_char_generation  = 0;
     m_table_generation = 0;
-    destroy_persistent_buffer(&m_tile_ram);
-    destroy_persistent_buffer(&m_char_ram);
-    destroy_persistent_buffer(&m_pens);
+    destroy_stream_buffer(&m_tile_ram);
+    destroy_stream_buffer(&m_char_ram);
+    destroy_stream_buffer(&m_pens);
 }
 
 bool TilemapPass::create_textures()
@@ -152,10 +152,10 @@ bool TilemapPass::create_compute_resources()
         return false;
     }
 
-    m_tile_ram      = create_persistent_buffer(kTileRamBytes, GL_SHADER_STORAGE_BUFFER);
-    m_char_ram      = create_persistent_buffer(kCharRamBytes, GL_SHADER_STORAGE_BUFFER);
-    m_pens          = create_persistent_buffer(static_cast<usize>(kPenCount) * sizeof(u32),
-                                               GL_SHADER_STORAGE_BUFFER);
+    m_tile_ram      = create_stream_buffer(kTileRamBytes, GL_SHADER_STORAGE_BUFFER);
+    m_char_ram      = create_stream_buffer(kCharRamBytes, GL_SHADER_STORAGE_BUFFER);
+    m_pens          = create_stream_buffer(static_cast<usize>(kPenCount) * sizeof(u32),
+                                           GL_SHADER_STORAGE_BUFFER);
     GenBuffers(1, &m_compute_ubo);
     BindBuffer(GL_UNIFORM_BUFFER, m_compute_ubo);
     BufferData(GL_UNIFORM_BUFFER, 128, nullptr, GL_DYNAMIC_DRAW);

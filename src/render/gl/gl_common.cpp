@@ -36,8 +36,6 @@ namespace sm2::render::gl {
     F(BindBufferBase, PFNGLBINDBUFFERBASEPROC) \
     F(BufferData, PFNGLBUFFERDATAPROC) \
     F(BufferSubData, PFNGLBUFFERSUBDATAPROC) \
-    F(MapBufferRange, PFNGLMAPBUFFERRANGEPROC) \
-    F(UnmapBuffer, PFNGLUNMAPBUFFERPROC) \
     F(GenVertexArrays, PFNGLGENVERTEXARRAYSPROC) \
     F(DeleteVertexArrays, PFNGLDELETEVERTEXARRAYSPROC) \
     F(BindVertexArray, PFNGLBINDVERTEXARRAYPROC) \
@@ -119,7 +117,6 @@ namespace sm2::render::gl {
 SM2_GL_FUNCTION_LIST(SM2_GL_DEFINE)
 #undef SM2_GL_DEFINE
 
-PFNGLBUFFERSTORAGEPROC BufferStorage = nullptr;
 PFNGLTEXBUFFERPROC     TexBuffer     = nullptr;
 PFNGLTEXSTORAGE2DPROC     TexStorage2D     = nullptr;
 PFNGLTEXSTORAGE3DPROC     TexStorage3D     = nullptr;
@@ -153,14 +150,6 @@ bool load_gl_functions(SDL_FunctionPointer (*get_proc)(const char*), std::string
 bool gl_functions_loaded()
 {
     return g_loaded;
-}
-
-void resolve_buffer_storage(SDL_FunctionPointer (*get_proc)(const char*), bool is_es)
-{
-    // GLES has only glBufferStorageEXT. Null is fine: create_persistent_buffer()
-    // falls back to BufferData.
-    BufferStorage = reinterpret_cast<PFNGLBUFFERSTORAGEPROC>(
-        get_proc(is_es ? "glBufferStorageEXT" : "glBufferStorage"));
 }
 
 namespace {
@@ -624,58 +613,35 @@ u32 compile_compute_program(const char* compute_source)
     return link_program({compute});
 }
 
-void PersistentBuffer::write(const void* data, usize bytes) const
+void StreamBuffer::write(const void* data, usize bytes) const
 {
     // Model 1 has no luma table; the shader still needs the buffer bound.
     if (bytes == 0) {
         return;
     }
-    if (mapped != nullptr) {
-        std::memcpy(mapped, data, bytes);
-    } else {
-        BindBuffer(target, handle);
-        // Updating in place can wait for the GPU to finish the last frame.
-        BufferData(target, static_cast<GLsizeiptr>(bytes), data, GL_STREAM_DRAW);
-    }
+    // The GPU may still be reading the last frame's contents.
+    BindBuffer(target, handle);
+    BufferData(target, static_cast<GLsizeiptr>(bytes), data, GL_STREAM_DRAW);
 }
 
-PersistentBuffer create_persistent_buffer(usize bytes, u32 target)
+StreamBuffer create_stream_buffer(usize bytes, u32 target)
 {
-    PersistentBuffer buffer;
+    StreamBuffer buffer;
     buffer.size   = bytes;
     buffer.target = target;
 
     GenBuffers(1, &buffer.handle);
     BindBuffer(target, buffer.handle);
 
-    // GL_ARB_buffer_storage gives a persistently mapped buffer like the Vulkan
-    // path's; without it, BufferData per write.
-    if (has_gl_extension("GL_ARB_buffer_storage")) {
-        constexpr GLbitfield kStorageFlags =
-            GL_MAP_WRITE_BIT | GL_MAP_PERSISTENT_BIT | GL_MAP_COHERENT_BIT;
-        BufferStorage(target, static_cast<GLsizeiptr>(bytes), nullptr, kStorageFlags);
-        buffer.mapped =
-            MapBufferRange(target, 0, static_cast<GLsizeiptr>(bytes), kStorageFlags);
-        if (buffer.mapped == nullptr) {
-            SM2_WARN("gl: GL_ARB_buffer_storage present but MapBufferRange "
-                     "returned null; falling back to BufferData");
-        }
-    }
-    if (buffer.mapped == nullptr) {
-        BufferData(target, static_cast<GLsizeiptr>(bytes), nullptr, GL_DYNAMIC_DRAW);
-    }
+    BufferData(target, static_cast<GLsizeiptr>(bytes), nullptr, GL_STREAM_DRAW);
     return buffer;
 }
 
-void destroy_persistent_buffer(PersistentBuffer* buffer)
+void destroy_stream_buffer(StreamBuffer* buffer)
 {
     if (buffer->handle != 0) {
-        if (buffer->mapped != nullptr) {
-            BindBuffer(buffer->target, buffer->handle);
-            UnmapBuffer(buffer->target);
-        }
         DeleteBuffers(1, &buffer->handle);
-        *buffer = PersistentBuffer{};
+        *buffer = StreamBuffer{};
     }
 }
 

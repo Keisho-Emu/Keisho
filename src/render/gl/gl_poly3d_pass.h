@@ -107,9 +107,9 @@ private:
     u32 m_polygon_push_ubo = 0;  ///< backing buffer for polygon.vert's Push block
     u32 m_vao = 0;
 
-    PersistentBuffer m_vertex_buffer;
-    PersistentBuffer m_polygon_buffer;
-    PersistentBuffer m_geometry_buffer;
+    StreamBuffer m_vertex_buffer;
+    StreamBuffer m_polygon_buffer;
+    StreamBuffer m_geometry_buffer;
 
     /// GL 4.1: buffer textures over the luma, polygon and geometry buffers,
     /// standing in for polygon.frag's storage buffers.
@@ -119,12 +119,12 @@ private:
 
     u32 m_decode_program = 0;
     u32 m_decoded_texture = 0;  ///< GL_TEXTURE_2D_ARRAY, RGBA8UI, 2 layers
-    PersistentBuffer m_sheets_buffer;
+    StreamBuffer m_sheets_buffer;
 
     // -- tone curve --------------------------------------------------------
 
     u32 m_tone_texture = 0;
-    PersistentBuffer m_luma_buffer;
+    StreamBuffer m_luma_buffer;
 
     /// Change counters of the machine data last copied; zero means never.
     u64 m_texture_generation = 0;

@@ -116,7 +116,6 @@ bool Context::init(osd::Window& window, const ContextConfig& config)
         m_context = nullptr;
         return false;
     }
-    resolve_buffer_storage(SDL_GL_GetProcAddress, config.es_mode);
 
     // Check the version granted, which can be higher than the one requested.
     s32 major = 0;
@@ -140,11 +139,9 @@ bool Context::init(osd::Window& window, const ContextConfig& config)
             m_context = nullptr;
             return false;
         }
-        m_has_buffer_storage = has_gl_extension("GL_EXT_buffer_storage");
         m_device_name = "OpenGL ES " + std::to_string(major) + "." + std::to_string(minor);
 
-        SM2_INFO("gles: context ES %d.%d, GL_EXT_buffer_storage %s", major, minor,
-                 m_has_buffer_storage ? "present" : "absent (falling back to BufferData)");
+        SM2_INFO("gles: context ES %d.%d", major, minor);
     } else {
         s32 profile_mask = 0;
         GetIntegerv(GL_CONTEXT_PROFILE_MASK, &profile_mask);
@@ -160,12 +157,10 @@ bool Context::init(osd::Window& window, const ContextConfig& config)
             return false;
         }
         m_has_compute = (major > 4) || (major == 4 && minor >= 3);
-        m_has_buffer_storage = has_gl_extension("GL_ARB_buffer_storage");
         m_device_name = "OpenGL " + std::to_string(major) + "." + std::to_string(minor)
                       + " core";
 
-        SM2_INFO("gl: context %d.%d core, GL_ARB_buffer_storage %s", major, minor,
-                 m_has_buffer_storage ? "present" : "absent (falling back to BufferData)");
+        SM2_INFO("gl: context %d.%d core", major, minor);
         if (!m_has_compute) {
             SM2_INFO("gl: no compute shaders: CPU tilemap composite and texture decode, "
                      "buffer textures for the 3D pass");

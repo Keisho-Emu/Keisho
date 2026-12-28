@@ -58,9 +58,6 @@ public:
 
     [[nodiscard]] SDL_GLContext handle() const { return m_context; }
 
-    /// GL_ARB_buffer_storage (or EXT on GLES), checked once at init.
-    [[nodiscard]] bool has_buffer_storage() const { return m_has_buffer_storage; }
-
     /// True when the context was created in GLES 3.1 mode rather than
     /// desktop GL 4.3 core.
     [[nodiscard]] bool is_es() const { return m_is_es; }
@@ -78,9 +75,8 @@ public:
 private:
     SDL_Window*    m_window  = nullptr;
     SDL_GLContext  m_context = nullptr;
-    bool           m_has_buffer_storage = false;
-    bool           m_is_es             = false;
-    bool           m_has_compute       = true;
+    bool           m_is_es       = false;
+    bool           m_has_compute = true;
     std::string    m_device_name;
 };
 
