@@ -2972,6 +2972,14 @@ int main(int argc, char** argv)
                         rescan_on_foreground = true;
 #endif
                         break;
+                    case SDL_EVENT_RENDER_DEVICE_RESET:
+                        // Android dropped the OpenGL context; SDL sends this under Vulkan too.
+                        if (present_with_opengl) {
+                            SM2_WARN("the OpenGL context was lost; restarting the renderer");
+                            relaunch_backend = true;
+                            running          = false;
+                        }
+                        break;
                     case SDL_EVENT_KEY_DOWN:
                         if (gui.visible() && gui.capturing_key()) {
                             // The System tab is binding a shortcut.
