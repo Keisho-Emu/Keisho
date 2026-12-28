@@ -584,6 +584,23 @@ bool Context::select_physical_device(const ContextConfig& config)
     vkGetPhysicalDeviceProperties(m_physical_device, &m_device_properties);
     m_api_version = std::min(m_device_properties.apiVersion, m_api_version);
 
+    {
+        constexpr u32 kQualcommVendorId = 0x5143;
+        VkPhysicalDeviceDriverProperties driver{};
+        driver.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES;
+        // The oldest Android loaders do not export it.
+        const auto get_properties2 = reinterpret_cast<PFN_vkGetPhysicalDeviceProperties2>(
+            vkGetInstanceProcAddr(m_instance, "vkGetPhysicalDeviceProperties2"));
+        if (m_api_version >= VK_API_VERSION_1_2 && get_properties2 != nullptr) {
+            VkPhysicalDeviceProperties2 properties{};
+            properties.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2;
+            properties.pNext = &driver;
+            get_properties2(m_physical_device, &properties);
+        }
+        m_qualcomm_driver = m_device_properties.vendorID == kQualcommVendorId
+                         && driver.driverID != VK_DRIVER_ID_MESA_TURNIP;
+    }
+
     SM2_INFO("device '%s' (Vulkan %u.%u.%u, driver 0x%08x, queues gfx=%u present=%u)",
              m_device_properties.deviceName,
              VK_API_VERSION_MAJOR(m_device_properties.apiVersion),

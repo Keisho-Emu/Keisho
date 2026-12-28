@@ -513,6 +513,10 @@ void main()
     // The projection puts near_val in clip z, so the hardware depth is
     // already near / w; not writing it keeps early depth rejection.
     gLinearDepth = projMat[3][2] * gl_FragCoord.w;
+#ifdef SM2_EXPORT_DEPTH
+    // Turns off Qualcomm's low-resolution depth test, which drops visible blocks.
+    gl_FragDepth = gl_FragCoord.z;
+#endif
 #endif
 
     fogData  = vec4(fogColour.rgb * fogAmbient, CalcFog());

@@ -128,6 +128,9 @@ public:
     /// instance's and the device's.
     [[nodiscard]] u32 api_version() const { return m_api_version; }
 
+    /// Qualcomm's own driver, as opposed to Mesa's for the same GPUs.
+    [[nodiscard]] bool qualcomm_driver() const { return m_qualcomm_driver; }
+
     /// Whether anisotropic sampling was requested and enabled on the device.
     /// The max ratio, when true, is device_properties().limits.maxSamplerAnisotropy.
     [[nodiscard]] bool supports_anisotropy() const { return m_anisotropy_enabled; }
@@ -160,6 +163,7 @@ private:
     VmaAllocator             m_allocator       = nullptr;
 
     VkPhysicalDeviceProperties m_device_properties{};
+    bool                       m_qualcomm_driver = false;
     u32                        m_api_version = VK_API_VERSION_1_3;
 
     /// Set when the device offered samplerAnisotropy and it was enabled.

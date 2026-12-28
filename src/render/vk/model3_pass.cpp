@@ -27,6 +27,7 @@
 #include "shaders/model3_layer_frag.h"
 #include "shaders/model3_r3d_frag.h"
 #include "shaders/model3_r3d_frag_encode.h"
+#include "shaders/model3_r3d_frag_export.h"
 #include "shaders/model3_r3d_vert.h"
 #include "shaders/model3_scroll_fog_frag.h"
 
@@ -675,13 +676,18 @@ bool Model3Pass::create_pipelines()
             }
         }
     } mods{device};
+    const bool export_depth = m_context->qualcomm_driver();
+    const auto create_plain_module = [&](VkShaderModule* out) {
+        return export_depth ? create_module(device, shaders::kModel3R3dFragExport,
+                                            shaders::kModel3R3dFragExportWordCount, out)
+                            : create_module(device, shaders::kModel3R3dFrag, shaders::kModel3R3dFragWordCount, out);
+    };
     if (!create_module(device, shaders::kModel3R3dVert, shaders::kModel3R3dVertWordCount, &m_r3d_vs)
         || !(encode_depth()
                  ? create_module(device, shaders::kModel3R3dFragEncode, shaders::kModel3R3dFragEncodeWordCount, &m_r3d_fs)
-                 : create_module(device, shaders::kModel3R3dFrag, shaders::kModel3R3dFragWordCount, &m_r3d_fs))
+                 : create_plain_module(&m_r3d_fs))
         || (m_float_depth_format != VK_FORMAT_UNDEFINED
-            && !create_module(device, shaders::kModel3R3dFrag, shaders::kModel3R3dFragWordCount,
-                                    &m_r3d_fs_float))
+            && !create_plain_module(&m_r3d_fs_float))
         || !create_module(device, shaders::kFullscreenQuadVert, shaders::kFullscreenQuadVertWordCount, &mods.m[2])
         || !create_module(device, shaders::kModel3ScrollFogFrag, shaders::kModel3ScrollFogFragWordCount, &mods.m[3])
         || !create_module(device, shaders::kModel3CompositeBaseFrag, shaders::kModel3CompositeBaseFragWordCount, &mods.m[4])
