@@ -31,8 +31,8 @@ android {
         applicationId "io.github.keisho_emu.keisho"
         minSdk = 24
         targetSdk = 35
-        versionCode 2
-        versionName "0.9.63"
+        versionCode 3
+        versionName "0.9.66"
 
         externalNativeBuild {
             cmake {
