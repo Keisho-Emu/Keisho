@@ -114,6 +114,7 @@ void FrameBuilder::reset()
     m_scene.reset();
     m_textures.invalidate();
     m_tilegen.reset_scroll();
+    forget_mode();
     m_has_frame = false;
 }
 
@@ -161,25 +162,41 @@ void FrameBuilder::build(const hw::model3::VideoFrame& frame, bool encode_depth)
     // An opaque top layer hides the 3D (Le Mans 24's boot screen draws a full
     // scene under it, Scud Race's a white flash); skip it unless line-of-sight
     // still needs the depth.
-    const bool hidden = !m_plan.los_active() && top_layer_hides_3d();
-    if (hidden) {
+    const bool covered = top_layer_hides_3d();
+    if (covered && !m_plan.los_active()) {
         m_plan.passes.clear();
         m_plan.fogs.clear();
         m_plan.white_flash = false;
     }
-    // 2D-only frames stay 4:3; 3D must last a few frames to widen them.
+    // 2D screens stay 4:3, even with a small 3D cursor blinking on them.
     constexpr u32 kSettle = 8;
-    const bool drawn_3d   = !m_plan.passes.empty() && !m_plan.draws.empty();
-    m_frames_3d           = drawn_3d ? std::min(m_frames_3d + 1, kSettle) : 0;
-    const bool screen_2d  = m_frames_3d < kSettle && !m_plan.los_active();
+    const bool    seen_3d = !covered && !m_plan.passes.empty() && !m_plan.draws.empty();
+    if (g.wide_screen() != m_mode_wide_screen) {
+        m_mode_wide_screen = g.wide_screen();
+        forget_mode();
+    }
+    const bool fills = seen_3d && fills_wide_screen();
+    m_frames_unlike  = fills != m_mode_3d ? m_frames_unlike + 1 : 0;
+    m_unlike_blank   = m_frames_unlike != 0 && (m_unlike_blank || !seen_3d);
+    if (m_frames_unlike >= kSettle && (!m_mode_3d || m_unlike_blank)) {
+        const bool mode_3d = !m_mode_3d;
+        forget_mode();
+        m_mode_3d = mode_3d;
+    }
+    const bool screen_2d = !seen_3d || !m_mode_3d || m_unlike_blank;
     if (screen_2d) {
         m_plan.widened = false;
     }
-    // A flash with no 3D stays 4:3 too.
-    if (!drawn_3d && !m_plan.los_active() && g.wide_screen()) {
+    if (screen_2d && g.wide_screen()) {
         PixelRect& d = m_plan.display;
         d.x          = static_cast<s32>(g.x_offset()) + d.y;
         d.width      = static_cast<s32>(g.x_res()) - 2 * d.y;
+        for (ViewportRect& vp : m_plan.viewports) {
+            const s32 left   = std::max(vp.scissor.x, d.x);
+            const s32 right  = std::min(vp.scissor.x + vp.scissor.width, d.x + d.width);
+            vp.scissor.x     = left;
+            vp.scissor.width = std::max(right - left, 0);
+        }
     }
     plan_layers(screen_2d);
     if (m_replacements != nullptr && !m_replacements->empty()) {
@@ -241,6 +258,82 @@ bool FrameBuilder::top_layer_hides_3d() const
         }
     }
     return true;
+}
+
+void FrameBuilder::forget_mode()
+{
+    m_mode_3d       = false;
+    m_unlike_blank  = false;
+    m_frames_unlike = 0;
+}
+
+bool FrameBuilder::fills_wide_screen() const
+{
+    const SceneGeometry& g = m_scene.geometry();
+    if (!g.wide_screen()) {
+        return true;
+    }
+    // A cursor may stick out of the 4:3 screen a little.
+    const float slack = static_cast<float>(g.x_offset()) / 2.0f;
+    const float left  = static_cast<float>(g.x_offset()) - slack;
+    const float right = static_cast<float>(g.x_offset() + g.x_res()) + slack;
+    const auto reaches = [&](const PixelRect& r) {
+        return r.width > 0 && r.height > 0 && (static_cast<float>(r.x) < left || static_cast<float>(r.x + r.width) > right);
+    };
+    // A menu cursor is a handful of polygons; more than this is a scene.
+    constexpr u32 kSmallVertices = 3000;
+    u32           vertices       = 0;
+    for (const R3DDraw& d : m_plan.draws) {
+        vertices += reaches(m_plan.viewports[d.viewport].scissor) ? d.vertex_count : 0;
+    }
+    if (vertices > kSmallVertices) {
+        return true;
+    }
+    for (const R3DDraw& d : m_plan.draws) {
+        const PixelRect& scissor = m_plan.viewports[d.viewport].scissor;
+        if (!reaches(scissor)) {
+            continue;
+        }
+        const float                    clip_left  = static_cast<float>(scissor.x);
+        const float                    clip_right = static_cast<float>(scissor.x + scissor.width);
+        const std::span<const FVertex> region = d.dynamic ? m_scene.ram_vertices() : m_scene.rom_vertices();
+        const PixelRect&               vp     = m_plan.viewports[d.viewport].viewport;
+        const float*                   P      = m_plan.uniforms[d.uniforms].projMat;
+        const float*                   M      = m_plan.models[d.model].modelMat;
+        const usize end = std::min<usize>(static_cast<usize>(d.first_vertex) + d.vertex_count, region.size());
+        for (usize first = d.first_vertex; first + 3 <= end; first += 3) {
+            float x0 = 1e30f, x1 = -1e30f, y0 = 1e30f, y1 = -1e30f;
+            bool  behind = false;
+            for (usize i = first; i < first + 3; i++) {
+                const float* v = region[i].base.pos;
+                float        view[4];
+                for (int r = 0; r < 4; r++) {
+                    view[r] = M[r] * v[0] + M[4 + r] * v[1] + M[8 + r] * v[2] + M[12 + r] * v[3];
+                }
+                float clip[4];
+                for (int r = 0; r < 4; r++) {
+                    clip[r] = P[r] * view[0] + P[4 + r] * view[1] + P[8 + r] * view[2] + P[12 + r] * view[3];
+                }
+                if (!(clip[3] > 0.0f)) {
+                    behind = true;
+                    break;
+                }
+                const float x = static_cast<float>(vp.x) + (clip[0] / clip[3] + 1.0f) * 0.5f * static_cast<float>(vp.width);
+                const float y = clip[1] / clip[3];
+                x0 = std::min(x0, x);
+                x1 = std::max(x1, x);
+                y0 = std::min(y0, y);
+                y1 = std::max(y1, y);
+            }
+            if (behind || y1 < -1.0f || y0 > 1.0f || x1 < clip_left || x0 > clip_right) {
+                continue;
+            }
+            if (std::max(x0, clip_left) < left || std::min(x1, clip_right) > right) {
+                return true;
+            }
+        }
+    }
+    return false;
 }
 
 std::span<const u32> FrameBuilder::layer(int index) const

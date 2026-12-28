@@ -111,6 +111,9 @@ public:
 private:
     void build(const hw::model3::VideoFrame& frame, bool encode_depth);
     void plan_layers(bool screen_2d);
+    /// Whether the 3D reaches into the widescreen columns.
+    [[nodiscard]] bool fills_wide_screen() const;
+    void forget_mode();
     void apply_replacements();
     void worker();
 
@@ -124,7 +127,10 @@ private:
     bool m_has_frame      = false;
     u64  m_frame_number   = 0;
     u64  m_builds         = 0;
-    u32  m_frames_3d      = 0;
+    bool m_mode_3d          = false;  ///< Showing 3D frames, which may be wide.
+    bool m_mode_wide_screen = false;  ///< What the mode was found with.
+    bool m_unlike_blank     = false;  ///< One of the frames below had no 3D at all.
+    u32  m_frames_unlike    = 0;      ///< Frames in a row that do not fit the mode.
 
     const hw::model3::VideoFrame* m_last = nullptr;
     BuildTimes                    m_times;
