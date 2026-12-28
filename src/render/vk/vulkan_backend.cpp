@@ -199,6 +199,7 @@ void VulkanBackend::submit_native_frame(std::span<const u32> pixels)
 bool VulkanBackend::ensure_model3()
 {
     const u32 width = frame_width(m_columns);
+    m_model3.set_aniso_taps(model3_aniso_taps());  // init() compiles for it
     if (!m_model3.ready() || m_model3_width != width) {
         if (!m_model3.init(m_context, m_render_scale, width)) {
             return false;
@@ -207,7 +208,6 @@ bool VulkanBackend::ensure_model3()
         m_model3_frame.invalidate_textures();
     }
     m_model3.set_smooth_2d(m_enhancement_options.upscale_2d != Upscale2D::Faithful);
-    m_model3.set_aniso_taps(model3_aniso_taps());
     return true;
 }
 

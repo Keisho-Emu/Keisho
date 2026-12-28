@@ -90,15 +90,23 @@ layout(std140, set = 0, binding = 0) uniform R3DUniforms {
 #define anisotropic     false
 #endif
 #else
-// Pipeline specialisation: the bits of R3DDraw::variant (frame_plan.h).
-layout(constant_id = 0) const bool textureEnabled  = false;
-layout(constant_id = 1) const bool microTexture    = false;
-layout(constant_id = 2) const bool textureAlpha    = false;
-layout(constant_id = 3) const bool alphaTest       = false;
-layout(constant_id = 4) const bool lightEnabled    = false;
-layout(constant_id = 5) const bool specularEnabled = false;
-layout(constant_id = 6) const bool textureReplaced = false;
-layout(constant_id = 7) const bool anisotropic     = false;
+// The bits of R3DDraw::variant; a generic pipeline reads the uniforms instead.
+layout(constant_id = 0) const bool kTextureEnabled  = false;
+layout(constant_id = 1) const bool kMicroTexture    = false;
+layout(constant_id = 2) const bool kTextureAlpha    = false;
+layout(constant_id = 3) const bool kAlphaTest       = false;
+layout(constant_id = 4) const bool kLightEnabled    = false;
+layout(constant_id = 5) const bool kSpecularEnabled = false;
+layout(constant_id = 6) const bool kTextureReplaced = false;
+layout(constant_id = 7) const bool anisotropic      = false;
+layout(constant_id = 8) const bool generic          = false;
+#define textureEnabled  (generic ? bool(b_textureEnabled) : kTextureEnabled)
+#define microTexture    (generic ? bool(b_microTexture) : kMicroTexture)
+#define textureAlpha    (generic ? bool(b_textureAlpha) : kTextureAlpha)
+#define alphaTest       (generic ? bool(b_alphaTest) : kAlphaTest)
+#define lightEnabled    (generic ? bool(b_lightEnabled) : kLightEnabled)
+#define specularEnabled (generic ? bool(b_specularEnabled) : kSpecularEnabled)
+#define textureReplaced (kTextureReplaced && (!generic || replaceInfo != 0u))
 #endif
 #define fixedShading    bool(b_fixedShading)
 #define smoothShading   bool(b_smoothShading)
