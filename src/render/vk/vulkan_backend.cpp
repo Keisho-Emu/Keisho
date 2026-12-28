@@ -204,6 +204,7 @@ bool VulkanBackend::ensure_model3()
             return false;
         }
         m_model3_width = width;
+        m_model3_frame.invalidate_textures();
     }
     m_model3.set_smooth_2d(m_enhancement_options.upscale_2d != Upscale2D::Faithful);
     m_model3.set_aniso_taps(model3_aniso_taps());
