@@ -50,6 +50,7 @@ constexpr s32 kSubBits  = 8;
 constexpr s32 kSub      = 1 << kSubBits;
 constexpr u32 kChunkTris = 256;
 constexpr s32 kBandRows  = 8;
+constexpr s32 kBlock     = 8;  // pixels depth-tested together
 constexpr float kGuard   = 1024.0f;  // guard band, in pixels from the viewport centre
 
 struct ClipVertex {
@@ -137,6 +138,19 @@ struct SoftRenderer::Draw {
     PixelRect               scissor;
     bool                    layered = false;
     bool                    no_los  = false;
+    // Textured draws: what the fragment shader would work out per pixel.
+    const float*            decode[4]{};  // each channel's value by its texel bits
+    float                   num_levels  = 0.0f;
+    float                   micro_scale = 0.0f;
+};
+
+// One channel of ExtractColour(), for every value its bits can take.
+struct SoftRenderer::DecodeTable {
+    u32                    mask;
+    float                  scale;
+    bool                   divide;
+    bool                   invert;
+    std::array<float, 256> value;
 };
 
 namespace {
@@ -149,18 +163,13 @@ using Draw = SoftRenderer::Draw;
 
 struct Shader {
     const R3DUniforms&   u;
+    const Draw&          draw;
     std::span<const u16> texels;
 
     void extract_colour(u32 value, float c[4]) const
     {
-        u32 bits[4];
         for (int i = 0; i < 4; i++) {
-            bits[i] = (value >> u.texShift[i]) & u.texMask[i];
-            const float f = static_cast<float>(bits[i]);
-            c[i] = u.texDivide != 0 ? f / u.texScale[i] : f * u.texScale[i];
-        }
-        if (u.texAlphaInvert != 0) {
-            c[3] = bits[3] == u.texMask[3] ? 0.0f : 1.0f;
+            c[i] = draw.decode[i][(value >> u.texShift[i]) & u.texMask[i]];
         }
     }
 
@@ -180,13 +189,14 @@ struct Shader {
 
     static float linear_tex_locations(int wrapMode, float size, float uin, float& u0, float& u1)
     {
+        // Sizes are powers of two, so multiplying by the inverse is exact.
         const float texelSize     = 1.0f / size;
-        const float halfTexelSize = 0.5f / size;
+        const float halfTexelSize = 0.5f * texelSize;
         float       uu            = uin;
 
         if (wrapMode == 0) {
             uu = uu * size - 0.5f;
-            u0 = (std::floor(uu) + 0.5f) / size;
+            u0 = (std::floor(uu) + 0.5f) * texelSize;
             u0 = fract(u0);
             u1 = u0 + texelSize;
             u1 = fract(u1);
@@ -195,7 +205,7 @@ struct Shader {
         if (wrapMode == 1) {
             uu = fract(uu);
             uu = uu * size - 0.5f;
-            u0 = (std::floor(uu) + 0.5f) / size;
+            u0 = (std::floor(uu) + 0.5f) * texelSize;
             u1 = u0 + texelSize;
             if (u0 < 0.0f) u0 = 0.0f;
             if (u1 >= 1.0f) u1 = 1.0f - halfTexelSize;
@@ -208,7 +218,7 @@ struct Shader {
             uu = fract(uu);
         }
         uu = uu * size - 0.5f;
-        u0 = (std::floor(uu) + 0.5f) / size;
+        u0 = (std::floor(uu) + 0.5f) * texelSize;
         u1 = u0 + texelSize;
         if (u0 < 0.0f) u0 = 0.0f;
         if (u1 >= 1.0f) u1 = 1.0f - halfTexelSize;
@@ -259,9 +269,7 @@ struct Shader {
 
     void sample_bank(float s, float t, float lod, float out[4]) const
     {
-        const float numLevels =
-            std::floor(std::log2(std::fmin(static_cast<float>(u.baseTexInfo[2]), static_cast<float>(u.baseTexInfo[3])))) - 1.0f;
-        const float fLevel = clampf(lod, 0.0f, numLevels);
+        const float fLevel = clampf(lod, 0.0f, draw.num_levels);
         const int   iLevel = static_cast<int>(fLevel);
 
         float tex1[4];
@@ -288,7 +296,7 @@ struct Shader {
             const int   id    = u.microTextureID & 7;
             tex_bilinear((u.texturePage + 1) & 1, 0, 0, 128.0f, 128.0f, kMicroX[id], kMicroY[id], s * sx, t * sy, 0,
                          tex2);
-            blendFactor = -lod * std::exp2(-u.microTextureMinLOD) * 0.5f;
+            blendFactor = -lod * draw.micro_scale * 0.5f;
             blendFactor = std::fmin(blendFactor, 0.5f);
         }
         for (int c = 0; c < 4; c++) {
@@ -325,17 +333,12 @@ struct Shader {
         return true;
     }
 
-    // main() after the back-face test and depth; false = discard.
-    bool shade(const float* v, float fw, float fragX, float fragY, float out[4]) const
+    // main() after the back-face test, depth and the texture; false = discard.
+    bool shade(const float* v, const float* tex, float fragX, float fragY, float out[4]) const
     {
         const float fogAlpha = u.fogIntensity * clampf(u.fogStart + (-v[kViewZ]) * u.fogDensity, 0.0f, 1.0f);
         const float fogRGB[3] = {u.fogColour[0] * u.fogAmbient, u.fogColour[1] * u.fogAmbient,
                                  u.fogColour[2] * u.fogAmbient};
-
-        float tex[4] = {1.0f, 1.0f, 1.0f, 1.0f};
-        if (u.textureEnabled != 0 && !texture_value(v, fw, tex)) {
-            return false;
-        }
 
         float col[4] = {v[kColR], v[kColG], v[kColB], v[kColA]};
         if (u.hardwareStep == 0x15 && u.lightEnabled == 0) {
@@ -525,6 +528,26 @@ void SoftRenderer::parallel(u32 count, const std::function<void(u32)>& job)
 // Vertex stage: model3_r3d.vert, clipping, the viewport transform
 // ---------------------------------------------------------------------------
 
+const float* SoftRenderer::decode_table(const R3DUniforms& u, int channel)
+{
+    const u32   mask   = u.texMask[channel];
+    const float scale  = u.texScale[channel];
+    const bool  divide = u.texDivide != 0;
+    const bool  invert = channel == 3 && u.texAlphaInvert != 0;
+    for (const auto& t : m_decode) {
+        if (t->mask == mask && t->scale == scale && t->divide == divide && t->invert == invert) {
+            return t->value.data();
+        }
+    }
+    auto table = std::make_unique<DecodeTable>(DecodeTable{mask, scale, divide, invert, {}});
+    for (u32 bits = 0; bits < table->value.size(); bits++) {
+        const float f      = static_cast<float>(bits);
+        table->value[bits] = invert ? (bits == mask ? 0.0f : 1.0f) : divide ? f / scale : f * scale;
+    }
+    m_decode.push_back(std::move(table));
+    return m_decode.back()->value.data();
+}
+
 void SoftRenderer::setup(FrameBuilder& frame)
 {
     const FramePlan& plan  = *m_plan;
@@ -553,6 +576,14 @@ void SoftRenderer::setup(FrameBuilder& frame)
         out.tris  = end > d.first_vertex ? static_cast<u32>((end - d.first_vertex) / 3) : 0;
         if (out.scissor.width <= 0 || out.scissor.height <= 0) {
             out.tris = 0;
+        }
+        if (out.u->textureEnabled != 0) {
+            for (int c = 0; c < 4; c++) {
+                out.decode[c] = decode_table(*out.u, c);
+            }
+            const s32 smallest = std::min(out.u->baseTexInfo[2], out.u->baseTexInfo[3]);
+            out.num_levels     = std::floor(std::log2(static_cast<float>(smallest))) - 1.0f;
+            out.micro_scale    = std::exp2(-out.u->microTextureMinLOD);
         }
         // GLSL's projMat * modelMat, column major.
         const float* P = out.u->projMat;
@@ -811,24 +842,64 @@ void SoftRenderer::raster(const Tri& t, const Draw& d, int layer, s32 y0, s32 y1
     }
 
     const R3DUniforms& u = *d.u;
-    const Shader       shader{u, m_texels};
+    const Shader       shader{u, d, m_texels};
     const u32          width = m_width;
     const bool         gequal = layer == 0;
     const LayerPass*   los    = los_slot != ~0u ? &m_plan->passes[los_slot] : nullptr;
     const float        near_val = u.projMat[14];
 
     for (s32 y = ya; y <= yb; y++) {
-        s64 e[3] = {e_row[0], e_row[1], e_row[2]};
+        const s64 e[3] = {e_row[0], e_row[1], e_row[2]};
         e_row[0] += dy[0];
         e_row[1] += dy[1];
         e_row[2] += dy[2];
-        const usize row = static_cast<usize>(y) * width;
-        for (s32 x = xa; x <= xb; x++, e[0] += dx[0], e[1] += dx[1], e[2] += dx[2]) {
-            if (((e[0] + bias[0]) | (e[1] + bias[1]) | (e[2] + bias[2])) < 0) {
-                continue;
+        // The columns inside all three edges, counted from xa.
+        s64 first = 0;
+        s64 last  = xb - xa;
+        for (int k = 0; k < 3; k++) {
+            const s64 at = e[k] + bias[k];
+            if (dx[k] > 0) {
+                if (at < 0) {
+                    first = std::max(first, (-at + dx[k] - 1) / dx[k]);
+                }
+            } else if (at < 0) {
+                last = -1;
+            } else if (at + dx[k] * last < 0) {
+                last = at / -dx[k];
             }
-            const float l1 = static_cast<float>(e[2]) * inv_area;
-            const float l2 = static_cast<float>(e[0]) * inv_area;
+        }
+        const usize row = static_cast<usize>(y) * width;
+        const s32   end = xa + static_cast<s32>(last);
+        // A block's depths at once, as most of what a busy scene covers is hidden.
+        float block_l1[kBlock], block_l2[kBlock], block_z[kBlock];
+        s32   block_start = 0;
+        s32   block_end   = xa + static_cast<s32>(first);
+        for (s32 x = block_end; x <= end; x++) {
+            if (x == block_end) {
+                const s64 e0 = e[0] + dx[0] * (x - xa);
+                const s64 e2 = e[2] + dx[2] * (x - xa);
+                for (s32 i = 0; i < kBlock; i++) {
+                    block_l1[i] = static_cast<float>(e2 + dx[2] * i) * inv_area;
+                    block_l2[i] = static_cast<float>(e0 + dx[0] * i) * inv_area;
+                    block_z[i]  = t.z[0] + zd1 * block_l1[i] + zd2 * block_l2[i];
+                }
+                block_start = x;
+                block_end   = std::min(x + kBlock, end + 1);
+                if (!d.layered && block_end - x == kBlock) {
+                    const float* const drawn = &m_depth[row + static_cast<usize>(x)];
+                    int                near  = 0;
+                    for (s32 i = 0; i < kBlock; i++) {
+                        near += gequal ? block_z[i] >= drawn[i] : block_z[i] > drawn[i];
+                    }
+                    if (near == 0) {
+                        x = block_end - 1;
+                        continue;
+                    }
+                }
+            }
+            const s32   in_block = x - block_start;
+            const float l1 = block_l1[in_block];
+            const float l2 = block_l2[in_block];
             const usize p  = row + static_cast<usize>(x);
 
             u8& st = m_stencil[p];
@@ -836,7 +907,7 @@ void SoftRenderer::raster(const Tri& t, const Draw& d, int layer, s32 y0, s32 y1
                 continue;  // stencil fail: keep
             }
             const float l0    = 1.0f - l1 - l2;
-            const float depth = t.z[0] + zd1 * l1 + zd2 * l2;
+            const float depth = block_z[in_block];
             const bool  pass  = gequal ? depth >= m_depth[p] : depth > m_depth[p];
             if (!pass && !d.layered) {
                 continue;
@@ -853,11 +924,21 @@ void SoftRenderer::raster(const Tri& t, const Draw& d, int layer, s32 y0, s32 y1
                     continue;
                 }
             }
+            // The texture first: foliage discards much of what it covers.
+            float tex[4] = {1.0f, 1.0f, 1.0f, 1.0f};
+            if (u.textureEnabled != 0) {
+                for (int k : {kTexU, kTexV, kColA, kLodBase}) {
+                    v[k] = vb[k] + vd1[k] * p1 + vd2[k] * p2;
+                }
+                if (!shader.texture_value(v, fw, tex)) {
+                    continue;
+                }
+            }
             for (int k = 0; k < kVary; k++) {
                 v[k] = vb[k] + vd1[k] * p1 + vd2[k] * p2;
             }
             float colour[4];
-            if (!shader.shade(v, fw, static_cast<float>(x) + 0.5f, static_cast<float>(y) + 0.5f, colour)) {
+            if (!shader.shade(v, tex, static_cast<float>(x) + 0.5f, static_cast<float>(y) + 0.5f, colour)) {
                 continue;
             }
             if (d.layered) {
@@ -967,6 +1048,46 @@ void SoftRenderer::composite(s32 y0, s32 y1, std::span<u32> out)
     const s32 lw  = static_cast<s32>(m_layer_width);
     const s32 lh  = static_cast<s32>(TileGen::kHeight);
 
+    // Faithful 2D takes one texel per pixel: its column once for all rows.
+    thread_local std::vector<s32> columns[2];
+    const auto texel_columns = [&](int l) {
+        const LayerDraw& d = plan.layers[l];
+        columns[l].assign(m_width, -1);
+        for (s32 x = dx0; x < dx1; x++) {
+            const float u = (static_cast<float>(x) + 0.5f - static_cast<float>(d.rect.x)) / static_cast<float>(d.rect.width);
+            if (!(u < d.clip_lo || u >= d.clip_hi || m_layers[l].empty())) {
+                const float s = u * d.uv_scale * static_cast<float>(lw);
+                columns[l][static_cast<usize>(x)] = std::clamp(static_cast<s32>(std::floor(s)), 0, lw - 1);
+            }
+        }
+    };
+    const auto texel_row = [&](int l, s32 y) -> const u32* {
+        const LayerDraw& d = plan.layers[l];
+        const float v = (static_cast<float>(y) + 0.5f - static_cast<float>(d.rect.y)) / static_cast<float>(d.rect.height);
+        if (v < 0.0f || v >= 1.0f || m_layers[l].empty()) {
+            return nullptr;
+        }
+        const float t = v * static_cast<float>(lh);
+        return m_layers[l].data() + std::clamp(static_cast<s32>(std::floor(t)), 0, lh - 1) * lw;
+    };
+    // blend() of a packed colour; opaque and empty ones need no arithmetic.
+    const auto blend_packed = [](u32 dst, u32 src) {
+        const u32 alpha = src >> 24;
+        if (alpha == 0) {
+            return dst;
+        }
+        if (alpha == 0xFF) {
+            return src;
+        }
+        float c[4];
+        unpack(src, c);
+        return blend(dst, c);
+    };
+    if (!m_smooth_2d) {
+        texel_columns(0);
+        texel_columns(1);
+    }
+
     auto layer_texel = [&](int l, s32 x, s32 y, float c[4]) -> bool {
         const LayerDraw& d = plan.layers[l];
         const float u = (static_cast<float>(x) + 0.5f - static_cast<float>(d.rect.x)) / static_cast<float>(d.rect.width);
@@ -977,12 +1098,6 @@ void SoftRenderer::composite(s32 y0, s32 y1, std::span<u32> out)
         const float s = u * d.uv_scale * static_cast<float>(lw);
         const float t = v * static_cast<float>(lh);
         const u32*  tex = m_layers[l].data();
-        if (!m_smooth_2d) {
-            const s32 tx = std::clamp(static_cast<s32>(std::floor(s)), 0, lw - 1);
-            const s32 ty = std::clamp(static_cast<s32>(std::floor(t)), 0, lh - 1);
-            unpack(tex[ty * lw + tx], c);
-            return true;
-        }
         const float fs = s - 0.5f, ft = t - 0.5f;
         const float bs = std::floor(fs), bt = std::floor(ft);
         const float as = fs - bs, at = ft - bt;
@@ -1004,38 +1119,39 @@ void SoftRenderer::composite(s32 y0, s32 y1, std::span<u32> out)
         if (y < disp.y || y >= disp.y + disp.height) {
             continue;
         }
-        for (s32 x = dx0; x < dx1; x++) {
-            u32   dst = black;
-            float c[4];
-            if (layer_texel(0, x, y, c)) {
-                dst = blend(dst, c);
+        const u32* const texels[2] = {m_smooth_2d ? nullptr : texel_row(0, y), m_smooth_2d ? nullptr : texel_row(1, y)};
+        const auto draw_layer = [&](int l, s32 x, u32 dst) {
+            if (m_smooth_2d) {
+                float c[4];
+                return layer_texel(l, x, y, c) ? blend(dst, c) : dst;
             }
+            const s32 column = columns[l][static_cast<usize>(x)];
+            return texels[l] != nullptr && column >= 0 ? blend_packed(dst, texels[l][column]) : dst;
+        };
+        for (s32 x = dx0; x < dx1; x++) {
+            u32 dst = draw_layer(0, x, black);
             const usize p = static_cast<usize>(y) * m_width + static_cast<usize>(x);
             if (plan.white_flash) {
                 dst = 0xFFFFFFFFu;
             } else {
-                unpack(m_colour[0][p], c);
-                dst = blend(dst, c);
-                float t1[4], t2[4];
-                unpack(m_colour[1][p], t1);
-                unpack(m_colour[2][p], t2);
-                if (t1[3] * t2[3] > 0.0f) {
+                dst = blend_packed(dst, m_colour[0][p]);
+                const u32 p1 = m_colour[1][p];
+                const u32 p2 = m_colour[2][p];
+                if ((p1 >> 24) != 0 && (p2 >> 24) != 0) {
+                    float c[4], t1[4], t2[4];
+                    unpack(p1, t1);
+                    unpack(p2, t2);
                     const float f = (t2[3] + (1.0f - t1[3])) / 2.0f;
                     c[0] = mix(t1[0], t2[0], f);
                     c[1] = mix(t1[1], t2[1], f);
                     c[2] = mix(t1[2], t2[2], f);
                     c[3] = 1.0f;
                     dst  = blend(dst, c);
-                } else if (t1[3] > 0.0f) {
-                    dst = blend(dst, t1);
                 } else {
-                    dst = blend(dst, t2);
+                    dst = blend_packed(blend_packed(dst, p1), p2);
                 }
             }
-            if (layer_texel(1, x, y, c)) {
-                dst = blend(dst, c);
-            }
-            row[x] = dst;
+            row[x] = draw_layer(1, x, dst);
         }
     }
 }
