@@ -1869,9 +1869,27 @@ void Input::update_pad_rumble(const rom::GameSpec& game)
         }
     }
 
-    if (active && m_board_force.active) {
-        const float felt = std::max(m_board_force.vibrate, std::abs(m_board_force.constant));
-        if (felt > 0.05f) impact = std::max(impact, static_cast<int>(felt * static_cast<float>(ceiling)));
+    if (active && m_board_force.active && m_board_force.vibrate > 0.03f) {
+        impact = std::max(impact, static_cast<int>(m_board_force.vibrate * static_cast<float>(ceiling)));
+    }
+
+    // Terrain: buzz on how the held torque shifts, not its level, so a steady hold is silent.
+    {
+        const int sign = command.effect == DriveCommand::Effect::PushLeft  ? -1
+                       : command.effect == DriveCommand::Effect::PushRight ?  1 : 0;
+        float held = m_prev_held_torque;
+        if (active && m_board_force.active) {
+            held = m_board_force.constant;
+        } else if (active && command.held && command.is_push()) {
+            held = static_cast<float>(sign * command.strength) / kDriveFull;
+        }
+        const float change = std::abs(held - m_prev_held_torque);
+        m_prev_held_torque = held;
+        if (active && change > 0.015f) {
+            constexpr float kTerrainFull = 0.375f;
+            const int terrain = std::min(static_cast<int>(change / kTerrainFull * static_cast<float>(ceiling)), ceiling);
+            impact = std::max(impact, terrain);
+        }
     }
 
     // Cornering load: the board's answer is a centring spring, so synthesise a buzz instead.
