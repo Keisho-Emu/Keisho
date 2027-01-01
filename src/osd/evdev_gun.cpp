@@ -63,7 +63,7 @@ namespace {
     if (is_tagged_gun(dev)) {
         return true;
     }
-    for (const char* key : {"ID_MODEL", "ID_MODEL_ENC", "NAME"}) {
+    for (const char* key : {"ID_MODEL", "ID_MODEL_ENC", "NAME", "ID_VENDOR"}) {
         const char* value = udev_device_get_property_value(dev, key);
         if (contains_ci(value, "lightgun") || contains_ci(value, "light gun") || contains_ci(value, "openfire")) {
             return true;
