@@ -65,7 +65,7 @@ namespace {
     }
     for (const char* key : {"ID_MODEL", "ID_MODEL_ENC", "NAME"}) {
         const char* value = udev_device_get_property_value(dev, key);
-        if (contains_ci(value, "lightgun") || contains_ci(value, "light gun")) {
+        if (contains_ci(value, "lightgun") || contains_ci(value, "light gun") || contains_ci(value, "openfire")) {
             return true;
         }
     }
